@@ -28,6 +28,7 @@ import type { Tema } from "./tema";
 import { ProveedorConfig, useConfig } from "./config";
 import { Configuracion } from "./Configuracion";
 import { Campana, PantallaAvisos } from "./Avisos";
+import { ProveedorPrevia } from "./VistaPrevia";
 
 type Pestana = "Inicio" | "Buscar" | "Simulador" | "Listas" | "Perfil";
 
@@ -95,8 +96,10 @@ function Navegacion({ tema, nav }: { tema: Tema; nav: EstadoNav }) {
     : <Perfil tema={tema} s={s} abrirConfig={() => setConfig(true)} abrir={setEmpresa} />;
   return (
     <View style={{ flex: 1, backgroundColor: tema.bg }}>
-      <View style={{ flex: 1 }}>{pantalla}</View>
-      <Pestanas s={s} tema={tema} activa={empresa || config || avisos ? null : pestana} elegir={elegir} />
+      <ProveedorPrevia s={s} tema={tema} abrir={setEmpresa} irAPerfil={() => elegir("Perfil")}>
+        <View style={{ flex: 1 }}>{pantalla}</View>
+        <Pestanas s={s} tema={tema} activa={empresa || config || avisos ? null : pestana} elegir={elegir} />
+      </ProveedorPrevia>
     </View>
   );
 }

@@ -7,16 +7,13 @@ import { diferencia, ETIQUETA } from "@ancla/valoracion";
 import { divisaActual } from "@ancla/valoracion/formato";
 import { textoEje } from "@ancla/valoracion/ejes";
 import { caidaDesdeMaximo } from "@ancla/valoracion/ficha";
-import { tono } from "@ancla/valoracion/portada";
-import { FondoTono } from "./Portada";
-import { Ilustracion } from "./Ilustracion";
 import { fuentes } from "./tema";
 import { dinero, fechaCorta, nombreCorto, porcentaje, porcentajeConSigno } from "@ancla/valoracion/formato";
 import {
   ADICIONALES, CLAVE_GUARDADO, CLAVE_PERIODO, EXTRA_POR_DEFECTO, PERIODO_POR_DEFECTO, PERIODOS_METRICAS, PRINCIPALES,
   mostrar, porId, serieMetrica, type Contexto, type Formato, type Metrica, type PeriodoMetricas, type PuntoMetrica,
 } from "@ancla/valoracion/metricas";
-import { sectorDe } from "@ancla/valoracion/sectores";
+import { colorSector, sectorDe } from "@ancla/valoracion/sectores";
 import { TIPOS } from "@ancla/valoracion/recomendaciones";
 import { api, type Ficha, type Resumen } from "./api";
 import type { Estilos } from "./estilos";
@@ -107,19 +104,15 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
             {/* Cabecera tipo panel: degradado del tono de la empresa, logo, etiquetas y precio */}
             <View style={{ marginHorizontal: -16, marginTop: -16, backgroundColor: tema.bg2, borderBottomLeftRadius: 28,
               borderBottomRightRadius: 28, borderWidth: 1, borderTopWidth: 0, borderColor: tema.line, overflow: "hidden" }}>
-              <View style={{ height: 180, overflow: "hidden" }}>
-                <FondoTono h={tono(f.ticker, f.sector)} id="ficha" fundido={tema.bg2} />
-                <View style={{ position: "absolute", right: -30, bottom: -70, opacity: 0.3 }}>
-                  <Ilustracion formas={sec.icono} size={240} color="#FFFFFF" />
-                </View>
+              <View style={{ height: 130, backgroundColor: colorSector(f.sector) }}>
                 <Pressable onPress={volver} accessibilityRole="button" accessibilityLabel="Volver"
                   style={{ position: "absolute", left: 12, top: 12, width: 40, height: 40, borderRadius: 20,
                     backgroundColor: "rgba(7,8,12,0.5)", alignItems: "center", justifyContent: "center" }}>
                   <Text style={{ color: "#FFFFFF", fontSize: 22, lineHeight: 24, marginTop: -2 }}>‹</Text>
                 </Pressable>
               </View>
-              <View style={{ paddingHorizontal: 20, paddingBottom: 20, marginTop: -56, gap: 4 }}>
-                <Logo ticker={f.ticker} sector={f.sector} size={60} s={s} />
+              <View style={{ paddingHorizontal: 20, paddingBottom: 20, marginTop: -48, gap: 4 }}>
+                <Logo ticker={f.ticker} sector={f.sector} size={92} s={s} />
                 <Text style={{ fontFamily: fuentes.head, fontSize: 36, color: tema.fg, letterSpacing: -1.2, marginTop: 12 }} numberOfLines={2}>
                   {nombreCorto(f.nombre)}{" "}
                   <Text style={{ fontFamily: fuentes.headMedio, fontSize: 30, color: tema.muted, letterSpacing: -0.6 }}>({f.ticker})</Text>

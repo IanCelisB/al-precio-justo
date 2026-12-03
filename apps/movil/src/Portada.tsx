@@ -1,54 +1,17 @@
-/** Portada "cine" del móvil: destacadas que rotan, filas de carruseles y pósters de empresa. */
+/** Portada: destacadas que rotan, filas de carruseles y tarjetas de empresa. */
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 import { diferencia, ETIQUETA } from "@ancla/valoracion";
 import { dinero, nombreCorto, porcentajeConSigno } from "@ancla/valoracion/formato";
-import { tono } from "@ancla/valoracion/portada";
-import { sectorDe } from "@ancla/valoracion/sectores";
+import { colorSector, sectorDe } from "@ancla/valoracion/sectores";
 import type { Resumen } from "./api";
 import { Logo, type Abrir } from "./componentes";
 import type { Estilos } from "./estilos";
-import { Ilustracion } from "./Ilustracion";
 import { fuentes, type Tema } from "./tema";
+import { usePrevia } from "./VistaPrevia";
 
 const DURACION = 7000;
-
-/** hsl → #rrggbb (react-native-svg y RN entienden hex en todas las plataformas). */
-export function hsl(h: number, s: number, l: number): string {
-  const k = (n: number) => (n + h / 30) % 12;
-  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
-  const f = (n: number) => Math.round(255 * (l / 100 - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
-  return "#" + [f(0), f(8), f(4)].map((x) => x.toString(16).padStart(2, "0")).join("");
-}
-
-/** Fondo de póster: dos luces de color sobre un degradado oscuro del tono de la empresa. */
-export function FondoTono({ h, id, fundido }: { h: number; id: string; fundido?: string }) {
-  return (
-    <Svg width="100%" height="100%" style={{ position: "absolute" }} preserveAspectRatio="none" viewBox="0 0 100 100">
-      <Defs>
-        <LinearGradient id={`b${id}`} x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor={hsl(h, 55, 22)} /><Stop offset="1" stopColor={hsl((h + 30) % 360, 60, 10)} />
-        </LinearGradient>
-        <RadialGradient id={`l${id}`} cx="15" cy="0" r="60" gradientUnits="userSpaceOnUse">
-          <Stop offset="0" stopColor={hsl(h, 95, 66)} stopOpacity={0.6} /><Stop offset="1" stopColor={hsl(h, 95, 66)} stopOpacity={0} />
-        </RadialGradient>
-        <RadialGradient id={`m${id}`} cx="100" cy="100" r="60" gradientUnits="userSpaceOnUse">
-          <Stop offset="0" stopColor={hsl((h + 50) % 360, 90, 55)} stopOpacity={0.4} /><Stop offset="1" stopColor={hsl((h + 50) % 360, 90, 55)} stopOpacity={0} />
-        </RadialGradient>
-        {fundido && (
-          <LinearGradient id={`f${id}`} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0.45" stopColor={fundido} stopOpacity={0} /><Stop offset="1" stopColor={fundido} stopOpacity={1} />
-          </LinearGradient>
-        )}
-      </Defs>
-      <Rect x="0" y="0" width="100" height="100" fill={`url(#b${id})`} />
-      <Rect x="0" y="0" width="100" height="100" fill={`url(#l${id})`} />
-      <Rect x="0" y="0" width="100" height="100" fill={`url(#m${id})`} />
-      {fundido && <Rect x="0" y="0" width="100" height="100" fill={`url(#f${id})`} />}
-    </Svg>
-  );
-}
 
 /** Destacadas que rotan cada 7 s (se pueden elegir con las barras). */
 export function Portada({ s, tema, destacadas, abrir }: {
@@ -73,31 +36,30 @@ export function Portada({ s, tema, destacadas, abrir }: {
   const d = destacadas[i % Math.max(1, n)];
   if (!d) return null;
   const e = d.empresa;
-  const h = tono(e.ticker, e.sector);
   const sector = sectorDe(e.sector);
   const c = e.cambio1a;
+  const ancha = width >= 700;
   return (
-    <View style={{ marginHorizontal: -16, marginTop: -16, paddingTop: 70, paddingHorizontal: 16, paddingBottom: 18, overflow: "hidden" }}>
-      <FondoTono h={h} id="portada" fundido={tema.bg} />
-      <View style={{ position: "absolute", right: -width * 0.12, top: 10, opacity: 0.4 }} pointerEvents="none">
-        <Ilustracion formas={sector.icono} size={width * 0.72} color="#FFFFFF" />
+    <View style={{ marginTop: 52, padding: ancha ? 36 : 22, borderRadius: 24, overflow: "hidden", backgroundColor: colorSector(e.sector) }}>
+      <View style={ancha ? { position: "absolute", right: 60, top: 0, bottom: 0, justifyContent: "center" } : { position: "absolute", right: 20, top: 20 }}
+        pointerEvents="none">
+        <Logo ticker={e.ticker} sector={e.sector} size={ancha ? 190 : 64} s={s} />
       </View>
-      <Animated.View style={{ opacity: entrada, transform: [{ translateY: entrada.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
-        <Text style={[s.uiB, { color: tema.mint, fontSize: 12, letterSpacing: 1.6 }]}>● {d.etiqueta.toUpperCase()}</Text>
-        <Text style={{ fontFamily: fuentes.head, color: "#FFFFFF", fontSize: Math.min(56, width * 0.13), lineHeight: Math.min(56, width * 0.13) * 0.98,
-          letterSpacing: -2, marginTop: 10, marginBottom: 6 }} numberOfLines={2}>{nombreCorto(e.nombre)}</Text>
-        <Text style={[s.ui, { color: "rgba(255,255,255,0.8)", fontSize: 15 }]}>{sector.nombre} · {e.ticker}{e.indice ? ` · ${e.indice}` : ""}</Text>
-        <View style={{ flexDirection: "row", gap: 22, marginTop: 16, flexWrap: "wrap" }}>
+      <Animated.View style={{ maxWidth: ancha ? width - 400 : undefined, opacity: entrada,
+        transform: [{ translateY: entrada.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
+        <Text style={[s.uiB, { color: "#FFFFFF", fontSize: 15, paddingRight: 80 }]}>{d.etiqueta}</Text>
+        <Text style={{ fontFamily: fuentes.head, color: "#FFFFFF", fontSize: ancha ? 56 : 38, lineHeight: ancha ? 58 : 41,
+          letterSpacing: -1.4, marginTop: ancha ? 10 : 52, marginBottom: 6 }} numberOfLines={2}>{nombreCorto(e.nombre)}</Text>
+        <Text style={[s.ui, { color: "rgba(255,255,255,0.88)", fontSize: 15 }]}>{e.ticker}, {sector.nombre.toLowerCase()}</Text>
+        <View style={{ flexDirection: "row", gap: 24, marginTop: 18, flexWrap: "wrap" }}>
           {[
-            [e.precio ? dinero(e.precio) : "—", "Precio de la acción", "#FFFFFF"],
-            ...(typeof c === "number" ? [[porcentajeConSigno(c, 0), "En el último año", c >= 0 ? tema.good : tema.down]] : []),
-            ...(e.estado && e.precio && e.valor
-              ? [[diferencia(e.precio, e.valor), `${ETIQUETA[e.estado]} frente a su valor`, e.estado === "barata" ? tema.good : e.estado === "cara" ? tema.down : "#FFFFFF"]]
-              : []),
-          ].map(([v, k, col]) => (
+            [e.precio ? dinero(e.precio) : "—", "Precio hoy"],
+            ...(typeof c === "number" ? [[porcentajeConSigno(c, 0), "En el último año"]] : []),
+            ...(e.estado && e.precio && e.valor ? [[diferencia(e.precio, e.valor), `${ETIQUETA[e.estado]} frente a su valor`]] : []),
+          ].map(([v, k]) => (
             <View key={k}>
-              <Text style={{ fontFamily: fuentes.headMedio, fontSize: 22, color: col, letterSpacing: -0.5 }}>{v}</Text>
-              <Text style={[s.ui, { color: "rgba(255,255,255,0.7)", fontSize: 12 }]}>{k}</Text>
+              <Text style={{ fontFamily: fuentes.headMedio, fontSize: 23, color: "#FFFFFF", letterSpacing: -0.5 }}>{v}</Text>
+              <Text style={[s.ui, { color: "rgba(255,255,255,0.88)", fontSize: 13 }]}>{k}</Text>
             </View>
           ))}
         </View>
@@ -105,9 +67,9 @@ export function Portada({ s, tema, destacadas, abrir }: {
       <Pressable onPress={() => abrir(e.ticker)} accessibilityRole="button"
         style={({ pressed }) => [{ marginTop: 20, alignSelf: "flex-start", height: 48, paddingHorizontal: 22, borderRadius: 999,
           backgroundColor: "#F4F5FA", justifyContent: "center" }, pressed && { transform: [{ scale: 0.96 }] }]}>
-        <Text style={[s.uiB, { color: "#0B0B12", fontSize: 15 }]}>Ver empresa  →</Text>
+        <Text style={[s.uiB, { color: "#0B0B12", fontSize: 15 }]}>Ver empresa</Text>
       </Pressable>
-      <View style={{ flexDirection: "row", gap: 6, marginTop: 22 }} accessibilityRole="tablist">
+      <View style={{ flexDirection: "row", gap: 6, marginTop: 24 }} accessibilityRole="tablist">
         {destacadas.map((x, k) => (
           <Pressable key={x.empresa.ticker} onPress={() => setI(k)} accessibilityRole="tab" accessibilityState={{ selected: k === i }}
             accessibilityLabel={`${x.etiqueta}: ${nombreCorto(x.empresa.nombre)}`} hitSlop={10}
@@ -122,85 +84,52 @@ export function Portada({ s, tema, destacadas, abrir }: {
   );
 }
 
-/** Póster de empresa (también con el número grande del Top 10). */
+/**
+ * Tarjeta de empresa: su logo sobre el color sobrio del sector y, debajo, nombre, precio y estado.
+ * Con el cursor quieto encima (o manteniéndola pulsada en el teléfono) se despliega la vista previa.
+ */
 export function Poster({ s, tema, e, abrir, puesto, ancho }: {
   s: Estilos; tema: Tema; e: Resumen; abrir: Abrir; puesto?: number; ancho?: number;
 }) {
   const sector = sectorDe(e.sector);
-  const h = tono(e.ticker, e.sector);
-  const c = e.cambio1a;
-  const w = ancho ?? (puesto ? 150 : 250);
-  // Con ratón: la tarjeta crece un poco y muestra lo básico de la empresa.
-  const encima = useRef(new Animated.Value(0)).current;
-  const [hover, setHover] = useState(false);
-  const animar = (v: number) => {
-    setHover(v === 1);
-    Animated.timing(encima, { toValue: v, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start();
-  };
-  const a = e.analisis;
+  const w = ancho ?? (puesto ? 180 : 236);
+  const angosta = w < 200;
+  const previa = usePrevia();
+  const caja = useRef<React.ComponentRef<typeof View>>(null);
+  const espera = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const raton = useRef(false);
+  const cancelar = () => { if (espera.current) clearTimeout(espera.current); espera.current = null; };
+  const desplegar = (tactil: boolean) => caja.current?.measureInWindow((x, y, an, al) => previa.mostrar(e, { x, y, w: an, h: al }, tactil));
+  useEffect(() => cancelar, []);
   const tarjeta = (
-    <Pressable onPress={() => abrir(e.ticker)} accessibilityRole="button" onHoverIn={() => animar(1)} onHoverOut={() => animar(0)}
-      accessibilityLabel={`${nombreCorto(e.nombre)}, ${sector.nombre}${e.estado ? `, ${ETIQUETA[e.estado]}` : ""}`}
-      style={({ pressed }) => [{ width: w, zIndex: hover ? 2 : 0 }, pressed && { transform: [{ scale: 0.97 }] }]}>
-      <Animated.View style={{
-        width: w, aspectRatio: puesto ? 3 / 4 : 16 / 10, borderRadius: 18, overflow: "hidden", borderWidth: 1,
-        borderColor: hover ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.08)",
-        transform: [{ scale: encima.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] }) },
-          { translateY: encima.interpolate({ inputRange: [0, 1], outputRange: [0, -4] }) }],
-        ...(Platform.OS === "web" ? { boxShadow: hover ? "0 14px 30px rgba(0,0,0,0.35)" : "none", transitionProperty: "box-shadow", transitionDuration: "180ms" } as any : {}),
-      }}>
-        <FondoTono h={h} id={`p${e.ticker}${puesto ?? ""}`} />
-        <View style={{ position: "absolute", right: -w * 0.14, bottom: -w * 0.16, opacity: 0.22 }}>
-          <Ilustracion formas={sector.icono} size={w * (puesto ? 1.05 : 0.72)} color="#FFFFFF" />
+    <View ref={caja} collapsable={false} style={{ width: w }}>
+      <Pressable accessibilityRole="button"
+        accessibilityLabel={`${nombreCorto(e.nombre)}, ${sector.nombre}${e.estado ? `, ${ETIQUETA[e.estado]}` : ""}`}
+        onPress={() => { cancelar(); abrir(e.ticker); }} onPressIn={cancelar}
+        onHoverIn={() => { raton.current = true; cancelar(); espera.current = setTimeout(() => desplegar(false), 400); }}
+        onHoverOut={() => { raton.current = false; cancelar(); }}
+        delayLongPress={350} onLongPress={() => { if (!raton.current) desplegar(true); }}
+        style={({ pressed, hovered }: any) => [{ borderRadius: 16, overflow: "hidden", backgroundColor: tema.card, borderWidth: 1,
+          borderColor: hovered ? tema.muted : tema.line }, pressed && { transform: [{ scale: 0.98 }] }]}>
+        <View style={{ height: Math.round(w * (angosta ? 0.62 : 0.5)), backgroundColor: colorSector(e.sector), alignItems: "center", justifyContent: "center" }}>
+          <Logo ticker={e.ticker} sector={e.sector} size={angosta ? 64 : 72} s={s} />
         </View>
-        <View style={{ position: "absolute", left: 12, top: 12 }}><Logo ticker={e.ticker} sector={e.sector} size={32} s={s} /></View>
-        {typeof c === "number" && (
-          <View style={{ position: "absolute", right: 10, top: 12, backgroundColor: "rgba(7,8,12,0.6)", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 }}>
-            <Text style={[s.mono, { fontSize: 11.5, color: c >= 0 ? "#46D99A" : "#FF8A8A" }]}>{porcentajeConSigno(c, Math.abs(c) >= 0.1 ? 0 : 1)}</Text>
+        <View style={{ padding: 12, gap: 4 }}>
+          <Text style={{ fontFamily: fuentes.headMedio, fontSize: 17, color: tema.fg, letterSpacing: -0.3 }} numberOfLines={1}>{nombreCorto(e.nombre)}</Text>
+          <View style={{ flexDirection: angosta ? "column" : "row", justifyContent: "space-between", gap: angosta ? 2 : 8 }}>
+            <Text style={[s.ui, { fontSize: 14 }]}>{e.precio ? dinero(e.precio) : "—"}</Text>
+            <Text style={[s.uiB, { fontSize: 13.5, color: e.estado === "barata" ? tema.good : e.estado === "cara" ? tema.down : tema.muted }]} numberOfLines={1}>
+              {e.estado && e.precio && e.valor ? `${ETIQUETA[e.estado]} ${diferencia(e.precio, e.valor)}` : "Sin valor"}
+            </Text>
           </View>
-        )}
-        <View style={{ position: "absolute", left: 14, right: 14, bottom: 12 }}>
-          <Text style={{ fontFamily: fuentes.headMedio, fontSize: puesto ? 16 : 19, color: "#FFFFFF", letterSpacing: -0.4 }} numberOfLines={1}>
-            {nombreCorto(e.nombre)}
-          </Text>
-          <Text style={[s.ui, { fontSize: 12, color: "rgba(255,255,255,0.78)" }]} numberOfLines={1}>{sector.nombre}</Text>
         </View>
-        {/* Información básica al pasar el ratón */}
-        <Animated.View pointerEvents="none" style={{
-          position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(7,8,12,0.84)",
-          paddingHorizontal: 14, paddingVertical: 12, justifyContent: "flex-end", gap: 3, opacity: encima,
-        }}>
-          <Text style={{ fontFamily: fuentes.headMedio, fontSize: puesto ? 15 : 17, color: "#FFFFFF", letterSpacing: -0.3 }} numberOfLines={1}>
-            {nombreCorto(e.nombre)} <Text style={[s.mono, { fontSize: 11, color: "rgba(255,255,255,0.6)" }]}>{e.ticker}</Text>
-          </Text>
-          {[
-            ["Valor estimado", e.valor ? dinero(e.valor) : "—"],
-            ...(puesto ? [] : [["Precio de compra", a.precioCompra ? dinero(a.precioCompra) : "—"]]),
-            ["Calidad", `${a.calidad}/100`],
-          ].map(([k, v]) => (
-            <View key={k} style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-              <Text style={[s.ui, { fontSize: 11.5, color: "rgba(255,255,255,0.65)" }]}>{k}</Text>
-              <Text style={[s.uiB, { fontSize: 11.5, color: "#FFFFFF" }]} numberOfLines={1}>{v}</Text>
-            </View>
-          ))}
-          {!puesto && !!a.motivo && (
-            <Text style={[s.ui, { fontSize: 11.5, color: "rgba(255,255,255,0.8)", marginTop: 2 }]} numberOfLines={2}>{a.motivo}</Text>
-          )}
-          <Text style={[s.uiB, { fontSize: 12, color: tema.mint, marginTop: 3 }]}>Ver ficha →</Text>
-        </Animated.View>
-      </Animated.View>
-      <View style={{ flexDirection: puesto ? "column" : "row", justifyContent: "space-between", paddingTop: 7, paddingHorizontal: 3 }}>
-        <Text style={[s.mono, { fontSize: 12.5 }]}>{e.precio ? dinero(e.precio) : "—"}</Text>
-        <Text style={[s.uiB, { fontSize: 12.5, color: e.estado === "barata" ? tema.good : e.estado === "cara" ? tema.down : tema.muted }]} numberOfLines={1}>
-          {e.estado && e.precio && e.valor ? `${ETIQUETA[e.estado]} · ${diferencia(e.precio, e.valor)}` : "Sin valor estimado"}
-        </Text>
-      </View>
-    </Pressable>
+      </Pressable>
+    </View>
   );
   if (!puesto) return tarjeta;
   return (
-    <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
-      <Text style={{ fontFamily: fuentes.head, fontSize: 118, lineHeight: 110, color: tema.line, letterSpacing: -8, marginRight: -16 }}
+    <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+      <Text style={{ fontFamily: fuentes.head, fontSize: 64, lineHeight: 66, color: tema.muted, letterSpacing: -3 }}
         accessibilityElementsHidden importantForAccessibility="no">{puesto}</Text>
       {tarjeta}
     </View>

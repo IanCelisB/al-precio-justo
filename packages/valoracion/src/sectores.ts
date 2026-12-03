@@ -110,3 +110,14 @@ export const SECTOR_DESCONOCIDO: Sector = {
 };
 
 export const sectorDe = (s: string | null | undefined): Sector => (s && SECTORES[s]) || SECTOR_DESCONOCIDO;
+
+/**
+ * Color plano y sobrio de cada sector: el fondo de la tarjeta, con el logo encima.
+ * Todos oscuros: el texto blanco se lee bien (contraste de 4,5 o más).
+ */
+export const COLOR_SECTOR: Record<string, string> = {
+  "Information Technology": "#1D3A8A", "Communication Services": "#5B2A86", "Consumer Discretionary": "#8A2D3B",
+  "Consumer Staples": "#2F6040", "Energy": "#7A4312", "Financials": "#0F5257", "Health Care": "#15607A",
+  "Industrials": "#3B4A5C", "Materials": "#5E4B3C", "Real Estate": "#6B3A5B", "Utilities": "#42591F",
+};
+export const colorSector = (s: string | null | undefined): string => (s && COLOR_SECTOR[s]) || "#2B3142";

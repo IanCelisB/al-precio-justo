@@ -4,21 +4,21 @@ import { Image, Pressable, Text, View, useWindowDimensions } from "react-native"
 import { Poster } from "./Portada";
 import { diferencia, ETIQUETA } from "@ancla/valoracion";
 import { dinero, nombreCorto } from "@ancla/valoracion/formato";
-import { sectorDe } from "@ancla/valoracion/sectores";
+import { colorSector, sectorDe } from "@ancla/valoracion/sectores";
 import { urlLogo, type ConRazones, type Resumen } from "./api";
 import type { Estilos } from "./estilos";
-import { Ilustracion } from "./Ilustracion";
+import { LOGOS_CLAROS, LOGOS_VACIOS } from "./logosClaros";
 import type { Tema } from "./tema";
 
 export type Abrir = (ticker: string) => void;
 
-/** Logo de la empresa sobre blanco; si no hay, la ilustración de su sector. */
+/** Logo de la empresa sobre blanco; si no hay, su ticker. */
 export function Logo({ ticker, sector, size = 38, s }: { ticker: string; sector: string | null; size?: number; s: Estilos }) {
-  const [falla, setFalla] = useState(false);
+  const [falla, setFalla] = useState(LOGOS_VACIOS.has(ticker));
   return (
-    <View style={[s.logo, { width: size, height: size, borderRadius: size * 0.3 }]}>
+    <View style={[s.logo, { width: size, height: size, borderRadius: size * 0.24 }, !falla && LOGOS_CLAROS.has(ticker) && { backgroundColor: colorSector(sector) }]}>
       {falla ? (
-        <Ilustracion formas={sectorDe(sector).icono} size={Math.round(size * 0.58)} color="#0E2A4D" />
+        <Text style={{ fontFamily: s.uiB.fontFamily, fontSize: Math.round(size * 0.25), color: colorSector(sector) }} numberOfLines={1}>{ticker}</Text>
       ) : (
         <Image source={{ uri: urlLogo(ticker) }} style={{ width: size * 0.78, height: size * 0.78 }}
           resizeMode="contain" onError={() => setFalla(true)} accessibilityIgnoresInvertColors />
@@ -59,10 +59,13 @@ export function Tarjeta({ s, tema, e, abrir }: { s: Estilos; tema: Tema; e: Resu
 }
 
 export function Rejilla({ s, tema, empresas, abrir }: { s: Estilos; tema: Tema; empresas: Resumen[]; abrir: Abrir }) {
+  // Columnas según el ancho real disponible: 2 en el teléfono, más en el computador.
   const { width } = useWindowDimensions();
-  const ancho = Math.min(320, (Math.min(width, 720) - 16 * 2 - 12) / 2);
+  const [w, setW] = useState(Math.max(280, width - 48));   // estimado hasta medir: nunca aparece vacía
+  const columnas = Math.max(2, Math.floor((w + 12) / 240));
+  const ancho = Math.floor((w - 12 * (columnas - 1)) / columnas);
   return (
-    <View style={[s.rejilla, { gap: 12 }]}>
+    <View style={[s.rejilla, { gap: 12 }]} onLayout={(ev) => setW(ev.nativeEvent.layout.width)}>
       {empresas.map((e) => <Poster key={e.ticker} s={s} tema={tema} e={e} abrir={abrir} ancho={ancho} />)}
     </View>
   );
