@@ -5,7 +5,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
-import { BricolageGrotesque_700Bold, BricolageGrotesque_800ExtraBold } from "@expo-google-fonts/bricolage-grotesque";
+import { Fraunces_600SemiBold, Fraunces_700Bold } from "@expo-google-fonts/fraunces";
 import { Figtree_400Regular, Figtree_600SemiBold } from "@expo-google-fonts/figtree";
 import { FILTROS, type FiltroPortada } from "@ancla/valoracion/portada";
 import { PALETA } from "@ancla/valoracion/apariencia";
@@ -24,7 +24,8 @@ import { Perfil } from "./Perfil";
 import { PantallaListas } from "./Listas";
 import { Simulador } from "./Simulador";
 import { ProveedorSesion, useSesion } from "./sesion";
-import type { Tema } from "./tema";
+import { fuentes, type Tema } from "./tema";
+import { Gancho } from "./Gancho";
 import { ProveedorConfig, useConfig } from "./config";
 import { Configuracion } from "./Configuracion";
 import { Campana, PantallaAvisos } from "./Avisos";
@@ -33,7 +34,7 @@ import { ProveedorPrevia } from "./VistaPrevia";
 type Pestana = "Inicio" | "Buscar" | "Simulador" | "Listas" | "Perfil";
 
 export default function App() {
-  const [cargadas] = useFonts({ BricolageGrotesque_700Bold, BricolageGrotesque_800ExtraBold, Figtree_400Regular, Figtree_600SemiBold, DMMono_400Regular });
+  const [cargadas] = useFonts({ Fraunces_600SemiBold, Fraunces_700Bold, Figtree_400Regular, Figtree_600SemiBold, DMMono_400Regular });
   return (
     <SafeAreaProvider>
       <ProveedorConfig>
@@ -134,10 +135,9 @@ function PantallaInicio({ tema, s, abrir, irA, abrirAvisos }: {
           onRefresh={async () => { setRecargando(true); await cargar(); setRecargando(false); }} />}
       >
         <View>
-          {p && p.destacadas.length > 0 && <PortadaCine s={s} tema={tema} destacadas={p.destacadas} abrir={abrir} />}
-          <View style={{ position: "absolute", top: -2, left: 0, right: 0, flexDirection: "row", alignItems: "center" }}>
-            <Text style={{ fontFamily: s.hd.fontFamily, fontSize: 22, color: tema.fg, letterSpacing: -0.6 }}>
-              Al Precio <Text style={{ color: tema.bg === PALETA.oscuro.bg ? tema.mint : tema.accent }}>Justo</Text>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <Text style={{ fontFamily: s.hd.fontFamily, fontSize: 22, color: tema.fg, letterSpacing: -0.3 }}>
+              Al Precio <Text style={{ fontFamily: fuentes.headMedio, fontStyle: "italic", color: tema.accent }}>Justo</Text>
             </Text>
             <View style={{ marginLeft: "auto", marginRight: 8 }}><Campana tema={tema} onPress={abrirAvisos} /></View>
             <Pressable onPress={() => irA("Buscar")} accessibilityRole="button" accessibilityLabel="Buscar una empresa"
@@ -148,6 +148,8 @@ function PantallaInicio({ tema, s, abrir, irA, abrirAvisos }: {
               </Svg>
             </Pressable>
           </View>
+          <Gancho s={s} tema={tema} abrir={abrir} />
+          {p && p.destacadas.length > 0 && <PortadaCine s={s} tema={tema} destacadas={p.destacadas} abrir={abrir} />}
         </View>
 
         <View style={{ backgroundColor: tema.bg, marginHorizontal: -16 }}>

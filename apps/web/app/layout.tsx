@@ -1,23 +1,24 @@
 import type { Metadata } from "next";
-import { Bricolage_Grotesque, DM_Mono, Figtree } from "next/font/google";
+import { DM_Mono, Figtree, Fraunces } from "next/font/google";
 import "./globals.css";
 import { Navegacion } from "@/components/Navegacion";
 import { DivisaCliente } from "@/components/Preferencias";
 import { preferencias } from "@/lib/preferencias";
 import { ACENTOS } from "@ancla/valoracion/apariencia";
 
-const head = Bricolage_Grotesque({ subsets: ["latin"], weight: ["500", "700", "800"], variable: "--f-head" });
+// Títulos y cifras: Fraunces (serif editorial). Interfaz: Figtree. Números de tablas: DM Mono.
+const head = Fraunces({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--f-head" });
 const ui = Figtree({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--f-ui" });
 const mono = DM_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--f-mono" });
 
 export const metadata: Metadata = {
-  title: "Al Precio Justo · el valor real de cada empresa",
-  description: "Precio de hoy frente al valor que muestran sus resultados trimestrales.",
+  title: "Al Precio Justo · ¿Está cara o barata? Descúbrelo en 10 segundos",
+  description: "Escribe una empresa de la bolsa de EE. UU. y ve al instante si su precio de hoy está por encima o por debajo de lo que valen sus resultados. Gratis y sin registrarte.",
 };
 
 /** Variables del color de acento elegido (claro, oscuro del sistema y oscuro forzado). */
 function cssAcento(id: keyof typeof ACENTOS): string {
-  if (id === "violeta") return ""; // el acento por defecto ya está en globals.css
+  if (id === "oro") return ""; // el acento por defecto ya está en globals.css
   const a = ACENTOS[id];
   const v = (c: typeof a.claro) => `--accent:${c.accent};--mint:${c.mint};--on-mint:${c.onMint};--band:${c.band};--link:${c.link};`;
   return `:root{${v(a.claro)}}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${v(a.oscuro)}}}:root[data-theme="dark"]{${v(a.oscuro)}}`;

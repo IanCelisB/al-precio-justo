@@ -21,9 +21,11 @@ cambia: el modo demo solo se activa al compilar con `EXPO_PUBLIC_ANCLA_DEMO=1`
 | `apps/web/` | Web | Next.js |
 | `apps/movil/` | App de iOS y Android | React Native + Expo |
 
-## Diseño «cine»
+## Diseño «Balanza» (rediseño en 6 capas)
 
-Web y móvil comparten el mismo lenguaje visual: **claro por defecto** (degradado violeta → turquesa, tipografías Bricolage Grotesque y Figtree), con tema oscuro tipo cine (fondo casi negro, tarjetas grafito) y cuatro acentos en Configuración (`packages/valoracion/src/apariencia.ts`).
+Web y móvil comparten el mismo lenguaje visual: **claro por defecto** (papel cálido y tinta, sin degradados) con un solo acento plano **oro** (el «precio justo»), tema oscuro carbón y cuatro acentos en Configuración (`packages/valoracion/src/apariencia.ts`). Tipografía: **Fraunces** para títulos, veredictos y cifras grandes; **Figtree** para la interfaz; **DM Mono** para números en tablas. Verde y rojo quedan reservados para «barata» y «cara».
+
+- **Gancho** (lo primero que se ve en Inicio): «¿Está cara o barata? Descúbrelo en 10 segundos», un buscador grande con sugerencias que muestran el veredicto antes de entrar, empresas para probar con un toque y los 3 pasos. Sin registro: el primer resultado llega en un toque (`apps/web/components/Gancho.tsx`, `apps/movil/src/Gancho.tsx`).
 
 - **Portada**: destacadas que rotan cada 7 s sobre el color de su sector (oportunidad del día, idea prudente, la que más sube en el año, calidad a precio justo), filtros (Para ti, Popularidad, Por sector, Por tamaño, Descubrimientos) y filas de carruseles: una por cada lista del usuario, Top 10, Oportunidades, Ideas prudentes, Calidad a precio justo, En alza y Descubrimientos. La app se centra en las **grandes** (más de US$1.000 M en bolsa); las **pequeñas** (menos de US$1.000 M) van a Descubrimientos y a «Por tamaño». La lógica está en `packages/valoracion/src/portada.ts` y la sirve `GET /portada?filtro=` (la demo la calcula en el navegador).
 - **Tarjetas**: el logo de la empresa sobre un color plano y sobrio de su sector (`COLOR_SECTOR` en `packages/valoracion/src/sectores.ts`), sin ilustraciones; debajo, nombre, precio y estado. Los logos blancos (`apps/movil/src/logosClaros.ts`) van directamente sobre ese color.
@@ -109,7 +111,7 @@ py -m ingesta.perfil --todas          # ~35 min para ~1.000 empresas
 
 Web (`/configuracion`, cookie `apj_pref`) y móvil (Perfil → Configuración, guardado en el dispositivo):
 
-- **Tema**: como el sistema, claro u oscuro. **Color de acento**: menta, azul, violeta o ámbar (el verde de «barata» y el rojo de «cara» no cambian).
+- **Tema**: como el sistema, claro u oscuro. **Color de acento**: oro, azul, menta o coral (el verde de «barata» y el rojo de «cara» no cambian).
 - **Divisa**: USD, CLP, EUR, MXN, BRL, GBP, CAD, CHF o JPY. Todos los datos están en USD y se convierten al mostrarlos (`establecerDivisa` en `formato.ts`). El simulador y la máquina del tiempo siguen en USD.
 - **Tipos de cambio** (`ingesta/divisas.py`, una vez al día con el programador): tasas de referencia del **Banco Central Europeo** (api.frankfurter.dev) y **dólar observado del Banco Central de Chile** (mindicador.cl). `GET /divisas` las entrega con su fecha y fuente.
 

@@ -1,7 +1,7 @@
 /** Portada: destacadas que rotan, filas de carruseles y tarjetas de empresa. */
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Path, Text as SvgText } from "react-native-svg";
 import { diferencia, ETIQUETA } from "@ancla/valoracion";
 import { dinero, nombreCorto, porcentajeConSigno } from "@ancla/valoracion/formato";
 import { colorSector, sectorDe } from "@ancla/valoracion/sectores";
@@ -12,6 +12,10 @@ import { fuentes, type Tema } from "./tema";
 import { usePrevia } from "./VistaPrevia";
 
 const DURACION = 7000;
+/** Números del Top 10: mismo tamaño para todos; el hueco cabe el "10". */
+const NUM_TAM = 112;
+const NUM_ANCHO = 132;
+const NUM_ALTO = 98;
 
 /** Destacadas que rotan cada 7 s (se pueden elegir con las barras). */
 export function Portada({ s, tema, destacadas, abrir }: {
@@ -39,8 +43,11 @@ export function Portada({ s, tema, destacadas, abrir }: {
   const sector = sectorDe(e.sector);
   const c = e.cambio1a;
   const ancha = width >= 700;
+  const veredicto = e.estado && e.precio && e.valor ? `${ETIQUETA[e.estado]} ${diferencia(e.precio, e.valor)}` : null;
   return (
-    <View style={{ marginTop: 52, padding: ancha ? 36 : 22, borderRadius: 24, overflow: "hidden", backgroundColor: colorSector(e.sector) }}>
+    <View style={{ marginTop: 26, gap: 8 }}>
+    <Text style={[s.uiB, s.muted, { fontSize: 13 }]}>Hoy destacamos</Text>
+    <View style={{ padding: ancha ? 36 : 22, borderRadius: 24, overflow: "hidden", backgroundColor: colorSector(e.sector) }}>
       <View style={ancha ? { position: "absolute", right: 60, top: 0, bottom: 0, justifyContent: "center" } : { position: "absolute", right: 20, top: 20 }}
         pointerEvents="none">
         <Logo ticker={e.ticker} sector={e.sector} size={ancha ? 190 : 64} s={s} />
@@ -48,17 +55,22 @@ export function Portada({ s, tema, destacadas, abrir }: {
       <Animated.View style={{ maxWidth: ancha ? width - 400 : undefined, opacity: entrada,
         transform: [{ translateY: entrada.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
         <Text style={[s.uiB, { color: "#FFFFFF", fontSize: 15, paddingRight: 80 }]}>{d.etiqueta}</Text>
-        <Text style={{ fontFamily: fuentes.head, color: "#FFFFFF", fontSize: ancha ? 56 : 38, lineHeight: ancha ? 58 : 41,
-          letterSpacing: -1.4, marginTop: ancha ? 10 : 52, marginBottom: 6 }} numberOfLines={2}>{nombreCorto(e.nombre)}</Text>
+        <Text style={{ fontFamily: fuentes.head, color: "#FFFFFF", fontSize: ancha ? 52 : 36, lineHeight: ancha ? 56 : 40,
+          letterSpacing: -0.6, marginTop: ancha ? 10 : 44, marginBottom: 4 }} numberOfLines={2}>{nombreCorto(e.nombre)}</Text>
         <Text style={[s.ui, { color: "rgba(255,255,255,0.88)", fontSize: 15 }]}>{e.ticker}, {sector.nombre.toLowerCase()}</Text>
-        <View style={{ flexDirection: "row", gap: 24, marginTop: 18, flexWrap: "wrap" }}>
+        {veredicto && (
+          <View style={{ marginTop: 16 }}>
+            <Text style={{ fontFamily: fuentes.head, fontSize: ancha ? 40 : 32, color: "#FFFFFF", letterSpacing: -0.4 }}>{veredicto}</Text>
+            <Text style={[s.ui, { color: "rgba(255,255,255,0.88)", fontSize: 13 }]}>frente a lo que valen sus resultados</Text>
+          </View>
+        )}
+        <View style={{ flexDirection: "row", gap: 24, marginTop: 12, flexWrap: "wrap" }}>
           {[
             [e.precio ? dinero(e.precio) : "—", "Precio hoy"],
             ...(typeof c === "number" ? [[porcentajeConSigno(c, 0), "En el último año"]] : []),
-            ...(e.estado && e.precio && e.valor ? [[diferencia(e.precio, e.valor), `${ETIQUETA[e.estado]} frente a su valor`]] : []),
           ].map(([v, k]) => (
             <View key={k}>
-              <Text style={{ fontFamily: fuentes.headMedio, fontSize: 23, color: "#FFFFFF", letterSpacing: -0.5 }}>{v}</Text>
+              <Text style={{ fontFamily: fuentes.headMedio, fontSize: 20, color: "#FFFFFF" }}>{v}</Text>
               <Text style={[s.ui, { color: "rgba(255,255,255,0.88)", fontSize: 13 }]}>{k}</Text>
             </View>
           ))}
@@ -66,8 +78,8 @@ export function Portada({ s, tema, destacadas, abrir }: {
       </Animated.View>
       <Pressable onPress={() => abrir(e.ticker)} accessibilityRole="button"
         style={({ pressed }) => [{ marginTop: 20, alignSelf: "flex-start", height: 48, paddingHorizontal: 22, borderRadius: 999,
-          backgroundColor: "#F4F5FA", justifyContent: "center" }, pressed && { transform: [{ scale: 0.96 }] }]}>
-        <Text style={[s.uiB, { color: "#0B0B12", fontSize: 15 }]}>Ver empresa</Text>
+          backgroundColor: "#F7F5F0", justifyContent: "center" }, pressed && { transform: [{ scale: 0.96 }] }]}>
+        <Text style={[s.uiB, { color: "#16181D", fontSize: 15 }]}>Ver por qué</Text>
       </Pressable>
       <View style={{ flexDirection: "row", gap: 6, marginTop: 24 }} accessibilityRole="tablist">
         {destacadas.map((x, k) => (
@@ -80,6 +92,7 @@ export function Portada({ s, tema, destacadas, abrir }: {
           </Pressable>
         ))}
       </View>
+    </View>
     </View>
   );
 }
@@ -129,8 +142,14 @@ export function Poster({ s, tema, e, abrir, puesto, ancho }: {
   if (!puesto) return tarjeta;
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
-      <Text style={{ fontFamily: fuentes.head, fontSize: 64, lineHeight: 66, color: tema.muted, letterSpacing: -3 }}
-        accessibilityElementsHidden importantForAccessibility="no">{puesto}</Text>
+      {/* Número grande con contorno (como en la web), todos del mismo tamaño. Va en un hueco de ancho fijo
+          alineado a la derecha y se mete un poco bajo el póster: la separación es igual del 1 al 10. */}
+      <View style={{ width: NUM_ANCHO, height: NUM_ALTO, marginRight: -22 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Svg width={NUM_ANCHO} height={NUM_ALTO}>
+          <SvgText x={NUM_ANCHO - 2} y={NUM_ALTO - 4} textAnchor="end" fontFamily={fuentes.head} fontSize={NUM_TAM}
+            letterSpacing={-6} fill={tema.bg} stroke={tema.muted} strokeWidth={2} strokeOpacity={0.85}>{String(puesto)}</SvgText>
+        </Svg>
+      </View>
       {tarjeta}
     </View>
   );

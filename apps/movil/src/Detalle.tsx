@@ -121,8 +121,8 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
                   {[[sec.nombre, false], ...(f.indice ? [[f.indice, false]] : []),
                     ...(f.analisis.sugerida ? [["Idea prudente", true]] : [])].map(([t, cy]) => (
                     <View key={t as string} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1,
-                      borderColor: cy ? tema.mint : tema.line, backgroundColor: tema.card }}>
-                      <Text style={[s.ui, { fontSize: 12.5, color: cy ? tema.mint : tema.muted }]}>{t as string}</Text>
+                      borderColor: cy ? tema.accent : tema.line, backgroundColor: tema.card }}>
+                      <Text style={[s.ui, { fontSize: 12.5, color: cy ? tema.accent : tema.muted }]}>{t as string}</Text>
                     </View>
                   ))}
                 </View>

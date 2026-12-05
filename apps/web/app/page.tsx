@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { FILTROS, type FiltroPortada } from "@ancla/valoracion/portada";
 import { Carril, Portada } from "@/components/Portada";
+import { Gancho } from "@/components/Gancho";
 import { Poster } from "@/components/Poster";
 import { api } from "@/lib/api";
 
@@ -14,6 +15,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
 
   return (
     <main className="cine">
+      <Gancho />
       <Portada destacadas={p.destacadas} />
 
       <nav className="filtros-cine" aria-label="Filtros de la portada">

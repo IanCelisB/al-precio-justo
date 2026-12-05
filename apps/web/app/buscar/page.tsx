@@ -6,12 +6,13 @@ import { api } from "@/lib/api";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Buscar · Al Precio Justo" };
 
-export default async function Buscar() {
+export default async function Buscar({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const { q } = await searchParams;
   const rec = await api.recomendaciones();
   return (
     <main className="wrap">
       <h1 className="hd titulo">Buscar</h1>
-      <Buscador>
+      <Buscador inicial={q ?? ""}>
         <div className="sec">Buen precio de compra hoy <span>{rec.sugeridas.length} empresas</span></div>
         <p className="explica">
           Empresas sólidas que hoy cotizan por debajo de su <b>precio de compra</b>: su valor estimado menos un

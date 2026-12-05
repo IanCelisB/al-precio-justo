@@ -36,7 +36,7 @@ export function Poster({ e, puesto }: { e: Resumen; puesto?: number }) {
   if (!puesto) return tarjeta;
   return (
     <div className="ranking" style={{ "--h": tono(e.ticker, e.sector) } as React.CSSProperties}>
-      <span className="ranking-n" aria-hidden>{puesto}</span>
+      <span className={puesto >= 10 ? "ranking-n dos" : "ranking-n"} aria-hidden>{puesto}</span>
       {tarjeta}
     </div>
   );

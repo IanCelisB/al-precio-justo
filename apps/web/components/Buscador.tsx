@@ -8,8 +8,8 @@ import { Tarjeta } from "./Tarjeta";
 const API = process.env.NEXT_PUBLIC_ANCLA_API ?? "http://localhost:4000";
 
 /** Búsqueda por nombre o ticker, con filtros por tipo de empresa y buen precio. */
-export function Buscador({ children }: { children: React.ReactNode }) {
-  const [q, setQ] = useState("");
+export function Buscador({ children, inicial = "" }: { children: React.ReactNode; inicial?: string }) {
+  const [q, setQ] = useState(inicial);
   const [tipo, setTipo] = useState<Tipo | "">("");
   const [buenPrecio, setBuenPrecio] = useState(false);
   const [res, setRes] = useState<{ total: number; resultados: Resumen[] } | null>(null);

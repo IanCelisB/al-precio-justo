@@ -1,31 +1,31 @@
 /**
- * Paleta "cine" de Al Precio Justo: claro por defecto; oscuro opcional (fondo casi negro, tarjetas grafito,
- * degradado violeta → turquesa) y un tema claro adaptado. Los mismos valores que
- * packages/valoracion/src/apariencia.ts y apps/web/app/globals.css.
+ * Marca "Balanza" de Al Precio Justo: papel y tinta en claro (por defecto), carbón en oscuro, acento oro
+ * plano. Los mismos valores que packages/valoracion/src/apariencia.ts y apps/web/app/globals.css.
  */
 import { ACENTOS, PALETA } from "@ancla/valoracion/apariencia";
 
-const a = ACENTOS.violeta;
+const a = ACENTOS.oro;
 
 export const oscuro = {
   ...PALETA.oscuro,
   ...a.oscuro,
-  barra: "#3A3F5C",
-  pastel: ["#171D33", "#10261F", "#1E1B33", "#2A2318", "#181C28"], cFg: "#F4F5FA", borde: "rgba(255,255,255,0.08)",
+  barra: "#3A3B42",
+  pastel: ["#1B2130", "#142620", "#211D2A", "#2A2417", "#1C1F26"], cFg: "#F4F2ED", borde: "rgba(255,255,255,0.08)",
 };
 
 export const claro: typeof oscuro = {
   ...PALETA.claro,
   ...a.claro,
-  barra: "#0B0D14",
-  pastel: ["#E9EEFB", "#E1F6EE", "#F0ECFB", "#F7F1E7", "#EDF1F5"], cFg: "#0B0D14", borde: "rgba(11,13,20,0.06)",
+  barra: "#16181D",
+  pastel: ["#ECEFF5", "#E4F2EB", "#F0ECF2", "#F6EEDD", "#EEF0F2"], cFg: "#16181D", borde: "rgba(22,24,29,0.07)",
 };
 
 export type Tema = typeof oscuro;
 
+/** Jerarquía: Fraunces para lo que se mira primero (titulares, veredicto, precios); Figtree para leer. */
 export const fuentes = {
-  head: "BricolageGrotesque_800ExtraBold",
-  headMedio: "BricolageGrotesque_700Bold",
+  head: "Fraunces_700Bold",
+  headMedio: "Fraunces_600SemiBold",
   ui: "Figtree_400Regular",
   uiBold: "Figtree_600SemiBold",
   mono: "DMMono_400Regular",
