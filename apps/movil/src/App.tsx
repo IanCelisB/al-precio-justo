@@ -196,7 +196,7 @@ function PantallaInicio({ tema, s, abrir, irA, abrirAvisos }: {
         ))}
 
         {p && (
-          <Text style={[s.ui, s.muted, { fontSize: 11, marginTop: 12 }]}>
+          <Text style={[s.ui, s.muted, { fontSize: 12, lineHeight: 17, marginTop: 16, maxWidth: 720 }]}>
             Valor estimado con flujo de caja libre descontado a 5 años, según los reportes presentados a la SEC. El porcentaje de cada
             póster es el cambio del precio en 12 meses. No es una recomendación de inversión.
           </Text>
@@ -217,17 +217,19 @@ const ICONOS: Record<Pestana, React.ReactNode> = {
 function Pestanas({ s, tema, activa, elegir }: { s: Estilos; tema: Tema; activa: Pestana | null; elegir: (p: Pestana) => void }) {
   return (
     <SafeAreaView edges={["bottom"]} style={s.pestanas}>
-      {(Object.keys(ICONOS) as Pestana[]).map((k) => {
-        const color = k === activa ? tema.link : tema.muted;
-        return (
-          <Pressable key={k} onPress={() => elegir(k)} style={{ alignItems: "center", gap: 3, paddingHorizontal: 4 }}
-            accessibilityRole="tab" accessibilityState={{ selected: k === activa }} accessibilityLabel={k}>
-            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9}
-              strokeLinecap="round" strokeLinejoin="round">{ICONOS[k]}</Svg>
-            <Text style={[s.uiB, { fontSize: 10, color }]}>{k}</Text>
-          </Pressable>
-        );
-      })}
+      <View style={s.pestanasFila}>
+        {(Object.keys(ICONOS) as Pestana[]).map((k) => {
+          const color = k === activa ? tema.link : tema.muted;
+          return (
+            <Pressable key={k} onPress={() => elegir(k)} style={{ alignItems: "center", gap: 3, paddingHorizontal: 4 }}
+              accessibilityRole="tab" accessibilityState={{ selected: k === activa }} accessibilityLabel={k}>
+              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9}
+                strokeLinecap="round" strokeLinejoin="round">{ICONOS[k]}</Svg>
+              <Text style={[s.uiB, { fontSize: 10, color }]}>{k}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </SafeAreaView>
   );
 }

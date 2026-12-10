@@ -52,7 +52,7 @@ export function Portada({ s, tema, destacadas, abrir }: {
         pointerEvents="none">
         <Logo ticker={e.ticker} sector={e.sector} size={ancha ? 190 : 64} s={s} />
       </View>
-      <Animated.View style={{ maxWidth: ancha ? width - 400 : undefined, opacity: entrada,
+      <Animated.View style={{ paddingRight: ancha ? 270 : 0, opacity: entrada,
         transform: [{ translateY: entrada.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
         <Text style={[s.uiB, { color: "#FFFFFF", fontSize: 15, paddingRight: 80 }]}>{d.etiqueta}</Text>
         <Text style={{ fontFamily: fuentes.head, color: "#FFFFFF", fontSize: ancha ? 52 : 36, lineHeight: ancha ? 56 : 40,

@@ -6,7 +6,8 @@ export type Estilos = ReturnType<typeof estilos>;
 export function estilos(t: Tema) {
   return StyleSheet.create({
     pantalla: { flex: 1, backgroundColor: t.bg },
-    contenido: { padding: 16, gap: 14, paddingBottom: 32 },
+    // En el computador el contenido no pasa de 1240 px y queda centrado; en el teléfono ocupa todo el ancho.
+    contenido: { padding: 16, gap: 14, paddingBottom: 32, width: "100%", maxWidth: 1240, alignSelf: "center" },
     hd: { fontFamily: fuentes.head, color: t.fg, letterSpacing: -0.4 },
     ui: { fontFamily: fuentes.ui, color: t.fg },
     uiB: { fontFamily: fuentes.uiBold, color: t.fg },
@@ -25,10 +26,9 @@ export function estilos(t: Tema) {
       width: 38, height: 38, borderRadius: 12, backgroundColor: t.card,
       alignItems: "center", justifyContent: "center",
     },
-    pestanas: {
-      flexDirection: "row", justifyContent: "space-around", paddingTop: 10, paddingBottom: 6,
-      borderTopWidth: 1, borderTopColor: t.line, backgroundColor: t.bg,
-    },
+    pestanas: { paddingTop: 10, paddingBottom: 6, borderTopWidth: 1, borderTopColor: t.line, backgroundColor: t.bg },
+    // En pantallas anchas las pestañas quedan juntas al centro en vez de repartirse por todo el ancho.
+    pestanasFila: { flexDirection: "row", justifyContent: "space-around", width: "100%", maxWidth: 640, alignSelf: "center" },
     // ficha
     volver: { paddingVertical: 6, alignSelf: "flex-start" },
     duo: { flexDirection: "row", gap: 10 },
