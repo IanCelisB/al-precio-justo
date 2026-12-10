@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, Text, View, useColorScheme,
+  ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, Text, View, useColorScheme, useWindowDimensions,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -26,6 +26,7 @@ import { Simulador } from "./Simulador";
 import { ProveedorSesion, useSesion } from "./sesion";
 import { fuentes, type Tema } from "./tema";
 import { Gancho } from "./Gancho";
+import { Clasificacion } from "./Clasificacion";
 import { ProveedorConfig, useConfig } from "./config";
 import { Configuracion } from "./Configuracion";
 import { Campana, PantallaAvisos } from "./Avisos";
@@ -114,6 +115,7 @@ function PantallaInicio({ tema, s, abrir, irA, abrirAvisos }: {
   const [error, setError] = useState<string | null>(null);
   const [recargando, setRecargando] = useState(false);
   const seguidasClave = yo?.seguidas.join(",") ?? "";
+  const lado = useWindowDimensions().width >= 1080;
 
   const cargar = useCallback(async () => {
     try {
@@ -148,8 +150,15 @@ function PantallaInicio({ tema, s, abrir, irA, abrirAvisos }: {
               </Svg>
             </Pressable>
           </View>
-          <Gancho s={s} tema={tema} abrir={abrir} />
-          {p && p.destacadas.length > 0 && <PortadaCine s={s} tema={tema} destacadas={p.destacadas} abrir={abrir} />}
+          {/* En el computador la cabecera es una sola pieza: la pregunta y el buscador a la izquierda, el veredicto destacado a la derecha. */}
+          <View style={lado ? { flexDirection: "row", alignItems: "center", gap: 48, marginTop: 28, marginBottom: 20 } : undefined}>
+            <View style={lado ? { flex: 1.15 } : undefined}><Gancho s={s} tema={tema} abrir={abrir} /></View>
+            {p && p.destacadas.length > 0 && (
+              <View style={lado ? { flex: 1, maxWidth: 520 } : undefined}>
+                <PortadaCine s={s} tema={tema} destacadas={p.destacadas} abrir={abrir} lado={lado} />
+              </View>
+            )}
+          </View>
         </View>
 
         <View style={{ backgroundColor: tema.bg, marginHorizontal: -16 }}>
@@ -187,11 +196,11 @@ function PantallaInicio({ tema, s, abrir, irA, abrirAvisos }: {
           </Text>
         )}
 
-        {p?.filas.map((fila) => (
+        {p?.filas.map((fila) => fila.ranking ? (
+          <Clasificacion key={fila.id} s={s} tema={tema} titulo={fila.titulo} sub={fila.sub} empresas={fila.empresas} abrir={abrir} />
+        ) : (
           <Carril key={fila.id} s={s} titulo={fila.titulo} sub={fila.sub}>
-            {fila.empresas.map((e, k) => (
-              <Poster key={e.ticker} s={s} tema={tema} e={e} abrir={abrir} puesto={fila.ranking ? k + 1 : undefined} />
-            ))}
+            {fila.empresas.map((e) => <Poster key={e.ticker} s={s} tema={tema} e={e} abrir={abrir} />)}
           </Carril>
         ))}
 

@@ -92,10 +92,14 @@ function sinClasesRepetidas<E extends EmpresaPortada>(l: E[]): E[] {
 }
 
 function top10<E extends EmpresaPortada>(todas: E[], c: Contexto): Fila<E> {
-  const vistas = porTickers(todas, c.vistas);
-  return vistas.length >= 5
-    ? { id: "top", titulo: "Top 10 de la semana", sub: "Las más vistas", ranking: true, empresas: tomar(vistas, 10) }
-    : { id: "top", titulo: "Top 10 más grandes", sub: "Por capitalización", ranking: true, empresas: tomar(masGrandes(todas), 10) };
+  const vistas = tomar(porTickers(todas, c.vistas), 10);
+  if (vistas.length < 5) return { id: "top", titulo: "Top 10 más grandes", sub: "Por capitalización", ranking: true, empresas: tomar(masGrandes(todas), 10) };
+  if (vistas.length === 10) return { id: "top", titulo: "Top 10 de la semana", sub: "Las más vistas", ranking: true, empresas: vistas };
+  // Pocas vistas todavía: las más vistas primero y, hasta llegar a diez, las más grandes que faltan.
+  const ya = new Set(vistas.map((e) => e.ticker));
+  const relleno = masGrandes(todas).filter((e) => !ya.has(e.ticker));
+  return { id: "top", titulo: "Top 10 de la semana", sub: "Las más vistas y, después, las más grandes", ranking: true,
+    empresas: tomar([...vistas, ...relleno], 10) };
 }
 
 
