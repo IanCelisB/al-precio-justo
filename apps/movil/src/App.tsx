@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, Text, View, useColorScheme,
+  ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, Text, View, useColorScheme, useWindowDimensions,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -26,6 +26,7 @@ import { Simulador } from "./Simulador";
 import { ProveedorSesion, useSesion } from "./sesion";
 import { fuentes, type Tema } from "./tema";
 import { Gancho } from "./Gancho";
+import { Clasificacion } from "./Clasificacion";
 import { ProveedorConfig, useConfig } from "./config";
 import { Configuracion } from "./Configuracion";
 import { Campana, PantallaAvisos } from "./Avisos";
@@ -114,6 +115,7 @@ function PantallaInicio({ tema, s, abrir, irA, abrirAvisos }: {
   const [error, setError] = useState<string | null>(null);
   const [recargando, setRecargando] = useState(false);
   const seguidasClave = yo?.seguidas.join(",") ?? "";
+  const lado = useWindowDimensions().width >= 1080;
 
   const cargar = useCallback(async () => {
     try {
@@ -148,8 +150,15 @@ function PantallaInicio({ tema, s, abrir, irA, abrirAvisos }: {
               </Svg>
             </Pressable>
           </View>
-          <Gancho s={s} tema={tema} abrir={abrir} />
-          {p && p.destacadas.length > 0 && <PortadaCine s={s} tema={tema} destacadas={p.destacadas} abrir={abrir} />}
+          {/* En el computador la cabecera es una sola pieza: la pregunta y el buscador a la izquierda, el veredicto destacado a la derecha. */}
+          <View style={lado ? { flexDirection: "row", alignItems: "center", gap: 48, marginTop: 28, marginBottom: 20 } : undefined}>
+            <View style={lado ? { flex: 1.15 } : undefined}><Gancho s={s} tema={tema} abrir={abrir} /></View>
+            {p && p.destacadas.length > 0 && (
+              <View style={lado ? { flex: 1, maxWidth: 520 } : undefined}>
+                <PortadaCine s={s} tema={tema} destacadas={p.destacadas} abrir={abrir} lado={lado} />
+              </View>
+            )}
+          </View>
         </View>
 
         <View style={{ backgroundColor: tema.bg, marginHorizontal: -16 }}>
@@ -187,16 +196,16 @@ function PantallaInicio({ tema, s, abrir, irA, abrirAvisos }: {
           </Text>
         )}
 
-        {p?.filas.map((fila) => (
+        {p?.filas.map((fila) => fila.ranking ? (
+          <Clasificacion key={fila.id} s={s} tema={tema} titulo={fila.titulo} sub={fila.sub} empresas={fila.empresas} abrir={abrir} />
+        ) : (
           <Carril key={fila.id} s={s} titulo={fila.titulo} sub={fila.sub}>
-            {fila.empresas.map((e, k) => (
-              <Poster key={e.ticker} s={s} tema={tema} e={e} abrir={abrir} puesto={fila.ranking ? k + 1 : undefined} />
-            ))}
+            {fila.empresas.map((e) => <Poster key={e.ticker} s={s} tema={tema} e={e} abrir={abrir} />)}
           </Carril>
         ))}
 
         {p && (
-          <Text style={[s.ui, s.muted, { fontSize: 11, marginTop: 12 }]}>
+          <Text style={[s.ui, s.muted, { fontSize: 12, lineHeight: 17, marginTop: 16, maxWidth: 720 }]}>
             Valor estimado con flujo de caja libre descontado a 5 años, según los reportes presentados a la SEC. El porcentaje de cada
             póster es el cambio del precio en 12 meses. No es una recomendación de inversión.
           </Text>
@@ -217,17 +226,19 @@ const ICONOS: Record<Pestana, React.ReactNode> = {
 function Pestanas({ s, tema, activa, elegir }: { s: Estilos; tema: Tema; activa: Pestana | null; elegir: (p: Pestana) => void }) {
   return (
     <SafeAreaView edges={["bottom"]} style={s.pestanas}>
-      {(Object.keys(ICONOS) as Pestana[]).map((k) => {
-        const color = k === activa ? tema.link : tema.muted;
-        return (
-          <Pressable key={k} onPress={() => elegir(k)} style={{ alignItems: "center", gap: 3, paddingHorizontal: 4 }}
-            accessibilityRole="tab" accessibilityState={{ selected: k === activa }} accessibilityLabel={k}>
-            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9}
-              strokeLinecap="round" strokeLinejoin="round">{ICONOS[k]}</Svg>
-            <Text style={[s.uiB, { fontSize: 10, color }]}>{k}</Text>
-          </Pressable>
-        );
-      })}
+      <View style={s.pestanasFila}>
+        {(Object.keys(ICONOS) as Pestana[]).map((k) => {
+          const color = k === activa ? tema.link : tema.muted;
+          return (
+            <Pressable key={k} onPress={() => elegir(k)} style={{ alignItems: "center", gap: 3, paddingHorizontal: 4 }}
+              accessibilityRole="tab" accessibilityState={{ selected: k === activa }} accessibilityLabel={k}>
+              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9}
+                strokeLinecap="round" strokeLinejoin="round">{ICONOS[k]}</Svg>
+              <Text style={[s.uiB, { fontSize: 10, color }]}>{k}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </SafeAreaView>
   );
 }

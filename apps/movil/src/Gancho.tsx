@@ -67,7 +67,7 @@ export function Gancho({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abri
         <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={tema.muted} strokeWidth={2} strokeLinecap="round">
           <Circle cx={11} cy={11} r={7} /><Path d="m20 20-4-4" />
         </Svg>
-        <TextInput value={q} onChangeText={setQ} placeholder="Escribe una empresa: Apple, KO…" placeholderTextColor={tema.muted}
+        <TextInput value={q} onChangeText={setQ} placeholder={ancha ? "Escribe una empresa: Apple, KO…" : "Empresa o ticker"} placeholderTextColor={tema.muted}
           style={[s.entrada, { fontSize: 17, paddingVertical: 8 }, Platform.OS === "web" && ({ outlineStyle: "none" } as any)]} autoCorrect={false} autoCapitalize="none" returnKeyType="search"
           onSubmitEditing={primera} accessibilityLabel="Empresa o ticker" />
         <Pressable onPress={primera} accessibilityRole="button" accessibilityLabel="Ver si está barata"

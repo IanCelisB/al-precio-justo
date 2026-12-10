@@ -41,6 +41,11 @@ test("con vistas suficientes el Top 10 es de la semana; filas vacías no aparece
   const f = filas("popular", todas, { vistas: ["SUBE", "GRANDE", "BARATA", "RARA", "MEDIANA"] });
   assert.equal(f[0].titulo, "Top 10 de la semana");
   assert.equal(f[0].empresas[0].ticker, "SUBE");
+  // Con menos de diez vistas se completa con las más grandes que faltan, sin repetir.
+  const tickers = f[0].empresas.map((x) => x.ticker);
+  assert.deepEqual(tickers.slice(0, 5), ["SUBE", "GRANDE", "BARATA", "RARA", "MEDIANA"]);
+  assert.equal(new Set(tickers).size, tickers.length);
+  assert.ok(tickers.length >= 5 && tickers.length <= 10);
   assert.ok(!f.some((x) => x.id === "compras"));   // nadie compró todavía
 });
 
