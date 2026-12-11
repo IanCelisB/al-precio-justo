@@ -3,7 +3,7 @@
 Universo: todas las empresas de NYSE y Nasdaq (ingesta/ampliar_universo.py). Las primeras
 ~1.000 (S&P 500, S&P 400 y populares) tienen sector e índice revisados a mano; el resto, el
 sector según su código SIC de la SEC. Las extranjeras (20-F / 40-F) están marcadas con
-"reporte" y se leen en otra fase.
+"reporte" y se leen con ingesta/extranjeras.py.
 
 La lista está fija en ingesta/universo.json (versionada) para que no cambie sola de un
 día a otro. En producción debe venir de una fuente con licencia.
@@ -24,9 +24,9 @@ PREDECESSOR_CIKS: dict[str, list[int]] = {
 }
 
 
-def lista(client: SecClient | None = None, extranjeras: bool = False) -> list[dict]:
-    """El universo (ingesta/universo.json). Por defecto solo las que presentan 10-K / 10-Q: las
-    extranjeras (20-F / 40-F, marcadas con "reporte") se leen en otra fase."""
+def lista(client: SecClient | None = None, extranjeras: bool = True) -> list[dict]:
+    """El universo (ingesta/universo.json). Las extranjeras (20-F / 40-F) llevan "reporte" y se leen
+    con ingesta/extranjeras.py; extranjeras=False deja solo las que presentan 10-K / 10-Q."""
     todas = json.loads(ARCHIVO.read_text(encoding="utf-8"))
     return todas if extranjeras else [c for c in todas if c.get("reporte", "10-K") == "10-K"]
 

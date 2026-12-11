@@ -4,7 +4,8 @@ La carga general (`ejecutar --todas`, `precios --todas`, `perfil --todas`) arma 
 se lanza a mano. Esta, en cambio, corre cada día hábil sobre la base guardada:
 
 1. Reportes nuevos: recorre el índice diario de EDGAR desde el último día revisado y recarga solo
-   las empresas del universo que presentaron un 10-Q / 10-K (o una enmienda).
+   las empresas del universo que presentaron un 10-Q / 10-K (o una enmienda) y las extranjeras que
+   presentaron un 20-F, 40-F o 6-K.
 2. Empresas nuevas en la lista (ingesta/universo.json): las carga completas.
 3. Precios: los de los últimos 5 días para todas (más, si la base lleva días sin actualizarse, para
    no dejar huecos), y 10 años para las que aún no tenían.
@@ -25,7 +26,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from . import db, divisas, ejecutar, perfil, precios, universo
-from .actualizar import SCHEMA as SCHEMA_ESTADO, guardar_estado, indice_del_dia, leer_estado, periodicos
+from .actualizar import SCHEMA as SCHEMA_ESTADO, guardar_estado, indice_del_dia, leer_estado
+from .metricas import FORMS, FORMS_EXTRANJERAS
 from .sec import SecClient, SecError
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -57,6 +59,20 @@ def rango_precios(ultimo_cierre: str | None, hoy: date) -> str:
     return "10y"
 
 
+def con_cifras(filas: list[dict], por_cik: dict[int, dict]) -> dict[str, list[dict]]:
+    """Presentaciones con cifras de empresas del universo, por ticker: 10-Q / 10-K y, de las
+    extranjeras, 20-F / 40-F y 6-K (algunas publican ahí sus cifras semestrales o trimestrales)."""
+    out: dict[str, list[dict]] = {}
+    for f in filas:
+        c = por_cik.get(f["cik"])
+        if not c:
+            continue
+        extranjera = c.get("reporte") in ("20-F", "40-F")
+        if f["form"] in FORMS or (extranjera and f["form"] in FORMS_EXTRANJERAS):
+            out.setdefault(c["ticker"], []).append(f)
+    return out
+
+
 def reportes_nuevos(con, client: SecClient, empresas: list[dict], desde: date | None = None) -> dict:
     """Recarga las empresas con reportes nuevos, día por día, y deja anotado hasta dónde llegó."""
     por_cik = {}
@@ -71,7 +87,7 @@ def reportes_nuevos(con, client: SecClient, empresas: list[dict], desde: date | 
             if dia >= hoy - timedelta(days=1):
                 break  # el índice de hoy (o de anoche) aún no está publicado: se mira la próxima vez
             filas = []  # festivo: no hubo índice
-        grupos = periodicos(filas, por_cik)
+        grupos = con_cifras(filas, por_cik)
         print(f"{dia}: {sum(len(v) for v in grupos.values())} reportes de {len(grupos)} empresas del universo", flush=True)
         for t, fs in sorted(grupos.items()):
             try:

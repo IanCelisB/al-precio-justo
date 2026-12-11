@@ -41,7 +41,21 @@ La lista está en `ingesta/universo.json` (la lee `ingesta/universo.py`), **5.17
 
 - Las 971 de partida (**S&P 500 + S&P 400 + ~70 populares** como MercadoLibre, Snowflake o Roblox), con sector e índice revisados a mano.
 - Todas las demás acciones comunes de **NYSE y Nasdaq** según la SEC (`py -m ingesta.ampliar_universo`): sector por código SIC e `indice` = «NYSE» o «Nasdaq». Quedan fuera warrants, units, preferentes, SPAC y fondos sin reportes propios.
-- Las **extranjeras** (20-F / 40-F, 1.112) llevan `"reporte"` y la carga las salta hasta tener su lector. Las chilenas (CMF) vienen después.
+- Las **extranjeras** (20-F / 40-F, 1.112) llevan `"reporte"` y se leen con `ingesta/extranjeras.py` (ver abajo). Las chilenas (CMF) vienen después.
+
+### Empresas extranjeras (20-F / 40-F)
+
+`ingesta/extranjeras.py` las deja comparables con las estadounidenses:
+
+- **Etiquetas**: NIIF (`ifrs-full`) o US GAAP, la que tenga las cifras más recientes.
+- **Frecuencia**: el 20-F es anual; algunas publican además semestres o trimestres en 6-K. Los trimestres que faltan se reparten desde el año o el semestre (`metricas.repartir`): la suma anual, y con ella los últimos 12 meses que usa la valoración, es exacta; el reparto dentro del año es una aproximación. Los saldos (deuda, caja, acciones) se arrastran desde el último cierre publicado.
+- **Moneda**: cada trimestre se pasa a dólares con el tipo de cambio de fin de mes (Yahoo, serie `<MONEDA>=X`, tabla `divisas_mes`). Si repiten el año en dólares como «conversión de conveniencia», se ignora.
+- **ADR**: un ADR puede representar varias acciones locales (TSMC 5, Alibaba 8, Toyota 10). La proporción sale de comparar las acciones de la SEC con las que Yahoo da en ADR, ajustada a una proporción habitual; si no encaja, la empresa no se publica.
+- También se leen así las que presentan 10-K en otra moneda (p. ej. Enbridge, en dólares canadienses).
+
+```bash
+py -m ingesta.extranjeras --tickers TSM,SAP,BABA
+```
 
 Para volver a ampliar (empresas nuevas en bolsa), ejecuta `py -m ingesta.ampliar_universo` con `SEC_USER_AGENT` definido: conserva las que ya están y agrega las nuevas; la carga diaria las carga completas al día siguiente.
 

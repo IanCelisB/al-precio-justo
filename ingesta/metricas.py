@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 FORMS = {"10-Q", "10-K", "10-Q/A", "10-K/A", "10-KT", "10-KT/A"}
+# Extranjeras: informe anual 20-F (o 40-F, canadienses) y, a veces, cifras intermedias en 6-K.
+FORMS_EXTRANJERAS = {"20-F", "20-F/A", "40-F", "40-F/A", "6-K", "6-K/A"}
 QUARTER_DAYS = (80, 100)
 
 # Métricas de periodo (se acumulan en el tiempo). Orden = preferencia.
@@ -83,6 +85,37 @@ AVERAGE_TAGS: dict[str, list[str]] = {
     "diluted_shares": ["WeightedAverageNumberOfDilutedSharesOutstanding"],
 }
 
+# Las mismas métricas con las etiquetas de las NIIF (taxonomía ifrs-full), que usan muchas extranjeras.
+IFRS_FLOW_TAGS: dict[str, list[str]] = {
+    "revenue": ["Revenue", "RevenueFromContractsWithCustomers", "RevenueFromSaleOfGoods"],
+    "net_income": ["ProfitLossAttributableToOwnersOfParent", "ProfitLoss"],
+    "operating_cash_flow": ["CashFlowsFromUsedInOperatingActivities",
+                            "CashFlowsFromUsedInOperatingActivitiesContinuingOperations"],
+    "capex": ["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+              "PurchaseOfPropertyPlantAndEquipment"],
+    "stock_issuance": ["ProceedsFromIssuingShares"],
+    "stock_comp": ["ExpenseFromSharebasedPaymentTransactionsWithEmployees", "AdjustmentsForSharebasedPayments"],
+    "buybacks": ["PaymentsToAcquireOrRedeemEntitysShares", "PurchaseOfTreasuryShares"],
+    "dividends": ["DividendsPaidClassifiedAsFinancingActivities", "DividendsPaid",
+                  "DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities"],
+}
+IFRS_INSTANT_TAGS: dict[str, list[str]] = {
+    "debt_total_lt": ["Borrowings"],
+    "debt_noncurrent": ["LongtermBorrowings", "NoncurrentPortionOfNoncurrentBorrowings"],
+    "debt_current": ["CurrentPortionOfLongtermBorrowings", "CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings"],
+    "debt_short": ["ShorttermBorrowings"],
+    "cash": ["CashAndCashEquivalents"],
+    "short_investments": ["CurrentInvestments"],
+    "shares_outstanding": ["NumberOfSharesOutstanding"],
+}
+IFRS_AVERAGE_TAGS: dict[str, list[str]] = {
+    "diluted_shares": ["AdjustedWeightedAverageShares", "WeightedAverageShares"],
+}
+ETIQUETAS = {
+    "us-gaap": (FLOW_TAGS, INSTANT_TAGS, AVERAGE_TAGS),
+    "ifrs-full": (IFRS_FLOW_TAGS, IFRS_INSTANT_TAGS, IFRS_AVERAGE_TAGS),
+}
+
 # Las siete métricas que ve el usuario, con su nombre en la app.
 PUBLIC_METRICS = {
     "revenue": "Ventas",
@@ -129,11 +162,12 @@ def _d(s: str) -> date:
     return date.fromisoformat(s)
 
 
-def _raw_facts(company_facts: dict, tag: str, unit: str) -> list[dict]:
-    node = company_facts.get("facts", {}).get("us-gaap", {}).get(tag)
+def _raw_facts(company_facts: dict, tag: str, unit: str, taxonomia: str = "us-gaap",
+               forms: set[str] = FORMS) -> list[dict]:
+    node = company_facts.get("facts", {}).get(taxonomia, {}).get(tag)
     if not node:
         return []
-    return [f for f in node.get("units", {}).get(unit, []) if f.get("form") in FORMS]
+    return [f for f in node.get("units", {}).get(unit, []) if f.get("form") in forms]
 
 
 def _latest(facts: list[dict], key) -> dict:
@@ -194,6 +228,75 @@ def instants(facts: list[dict]) -> dict[date, float]:
     return {_d(e): float(f["val"]) for e, f in latest.items()}
 
 
+def _mes_menos(d: date, meses: int) -> date:
+    """Mismo día (o el último del mes) `meses` meses antes."""
+    m = d.month - meses
+    y = d.year + (m - 1) // 12
+    m = (m - 1) % 12 + 1
+    for dia in (d.day, 30, 29, 28):
+        try:
+            return date(y, m, dia)
+        except ValueError:
+            continue
+    raise ValueError(d)
+
+
+def repartir(facts: list[dict], quarters: dict[date, tuple[float, bool]]) -> dict[date, tuple[float, bool]]:
+    """Completa los trimestres que faltan en cada año fiscal cuando la empresa solo publica cifras
+    anuales o semestrales (lo habitual en las extranjeras). Con el año y, si está, el acumulado de
+    6 o 9 meses, lo que falta de cada tramo se reparte a partes iguales entre sus trimestres: la
+    suma del año queda exacta (y con ella los últimos 12 meses que usa la valoración), aunque el
+    reparto dentro del tramo sea una aproximación."""
+    out = dict(quarters)
+    ultima: dict[tuple[str, str], dict] = {}
+    for f in facts:
+        if "start" in f:
+            k = (f["start"], f["end"])
+            if k not in ultima or f.get("filed", "") >= ultima[k].get("filed", ""):
+                ultima[k] = f
+    for (s, e), fa in ultima.items():
+        S, E = _d(s), _d(e)
+        if not 330 <= (E - S).days <= 380:
+            continue
+        cierres = [_mes_menos(E, 9), _mes_menos(E, 6), _mes_menos(E, 3), E]
+
+        def existente(c: date):
+            return next((k for k in out if abs((k - c).days) <= 10), None)
+
+        if all(existente(c) for c in cierres):
+            continue
+        # Acumulados conocidos desde el inicio del año: (índice del trimestre, valor).
+        puntos = [(0, 0.0)]
+        for i, c in enumerate(cierres[:3], 1):
+            acum = next((ultima[k] for k in ultima if k[0] == s and abs((_d(k[1]) - c).days) <= 10), None)
+            if acum:
+                puntos.append((i, float(acum["val"])))
+        puntos.append((4, float(fa["val"])))
+        for (i0, v0), (i1, v1) in zip(puntos, puntos[1:]):
+            tramo = cierres[i0:i1]
+            conocidos = [existente(c) for c in tramo]
+            suma = sum(out[k][0] for k in conocidos if k)
+            faltan = [c for c, k in zip(tramo, conocidos) if not k]
+            for c in faltan:
+                out[c] = ((v1 - v0 - suma) / len(faltan), True)
+    return out
+
+
+def promedios_largos(facts: list[dict]) -> dict[date, float]:
+    """Promedios de acciones de cualquier periodo de hasta un año (las extranjeras rara vez dan el del
+    trimestre): cada trimestre toma el del periodo más corto que termina en su cierre."""
+    mejor: dict[str, dict] = {}
+    for f in facts:
+        if "start" not in f or (_d(f["end"]) - _d(f["start"])).days > 380:
+            continue
+        g = mejor.get(f["end"])
+        dur = (_d(f["end"]) - _d(f["start"])).days
+        if g is None or dur < (_d(g["end"]) - _d(g["start"])).days or (
+                dur == (_d(g["end"]) - _d(g["start"])).days and f.get("filed", "") >= g.get("filed", "")):
+            mejor[f["end"]] = f
+    return {_d(e): float(f["val"]) for e, f in mejor.items()}
+
+
 def quarter_averages(facts: list[dict]) -> dict[date, float]:
     """Promedios de un trimestre (p. ej. acciones diluidas): solo periodos de unos 3 meses."""
     direct = [f for f in facts if "start" in f
@@ -201,19 +304,24 @@ def quarter_averages(facts: list[dict]) -> dict[date, float]:
     return {_d(e): float(f["val"]) for e, f in _latest(direct, lambda f: f["end"]).items()}
 
 
-def _merge_tags(company_facts: dict, tags: list[str], unit: str, flow: bool | None) -> dict[date, Value]:
+def _merge_tags(company_facts: dict, tags: list[str], unit: str, flow: bool | None,
+                taxonomia: str = "us-gaap", forms: set[str] = FORMS, completar: bool = False) -> dict[date, Value]:
     """Combina varias etiquetas: para cada trimestre gana la de mayor preferencia.
-    flow: True = flujo (se restan acumulados), False = saldo, None = promedio del trimestre."""
+    flow: True = flujo (se restan acumulados), False = saldo, None = promedio del trimestre.
+    completar: repartir los años sin trimestres (extranjeras con cifras anuales o semestrales)."""
     out: dict[date, Value] = {}
     for tag in tags:
-        facts = _raw_facts(company_facts, tag, unit)
+        facts = _raw_facts(company_facts, tag, unit, taxonomia, forms)
         if not facts:
             continue
         if flow is None:
-            for end, val in quarter_averages(facts).items():
+            for end, val in (promedios_largos(facts) if completar else quarter_averages(facts)).items():
                 out.setdefault(end, Value(val, tag))
         elif flow:
-            for end, (val, derived) in quarterize(facts).items():
+            trimestres = quarterize(facts)
+            if completar:
+                trimestres = repartir(facts, trimestres)
+            for end, (val, derived) in trimestres.items():
                 out.setdefault(end, Value(val, tag, derived))
         else:
             for end, val in instants(facts).items():
@@ -233,11 +341,29 @@ def merge_company_facts(*docs: dict) -> dict:
     return {"entityName": docs[-1].get("entityName"), "facts": {"us-gaap": gaap}}
 
 
-def build_quarters(company_facts: dict, since: date = date(2009, 1, 1)) -> list[Quarter]:
-    flows = {m: _merge_tags(company_facts, tags, "USD", True) for m, tags in FLOW_TAGS.items()}
-    inst = {m: _merge_tags(company_facts, tags, "shares" if m == "shares_outstanding" else "USD", False)
-            for m, tags in INSTANT_TAGS.items()}
-    inst.update({m: _merge_tags(company_facts, tags, "shares", None) for m, tags in AVERAGE_TAGS.items()})
+def build_quarters(company_facts: dict, since: date = date(2009, 1, 1), taxonomia: str = "us-gaap",
+                   moneda: str = "USD", forms: set[str] = FORMS, completar: bool = False) -> list[Quarter]:
+    """Trimestres en la moneda en que reporta la empresa (`moneda`). Para las extranjeras:
+    taxonomia "ifrs-full" o "us-gaap", forms = FORMS_EXTRANJERAS y completar=True."""
+    flow_tags, instant_tags, average_tags = ETIQUETAS[taxonomia]
+    kw = dict(taxonomia=taxonomia, forms=forms, completar=completar)
+    flows = {m: _merge_tags(company_facts, tags, moneda, True, **kw) for m, tags in flow_tags.items()}
+    inst = {m: _merge_tags(company_facts, tags, "shares" if m == "shares_outstanding" else moneda, False, **kw)
+            for m, tags in instant_tags.items()}
+    inst.update({m: _merge_tags(company_facts, tags, "shares", None, **kw) for m, tags in average_tags.items()})
+    if completar:
+        # Los saldos (deuda, caja, acciones) solo se publican al cierre del año o del semestre:
+        # cada trimestre toma el último conocido, de hasta un año antes.
+        ends_all = {e for s in flows.values() for e in s}
+        for m, serie in inst.items():
+            conocidos = sorted(serie)
+            for e in ends_all:
+                if e in serie:
+                    continue
+                prev = [k for k in conocidos if k <= e and (e - k).days <= 370]
+                if prev:
+                    v = serie[prev[-1]]
+                    serie[e] = Value(v.value, v.tag, True)
     scale_notes = [n for m in ("shares_outstanding", "diluted_shares") for n in fix_share_scale(inst[m])]
 
     # Los trimestres existentes son los cierres con ventas, beneficio o flujo operativo.
