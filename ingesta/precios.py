@@ -110,18 +110,24 @@ def main(argv: list[str] | None = None) -> int:
     src.add_argument("--tickers")
     src.add_argument("--todas", "--sp500", dest="todas", action="store_true",
                      help="Todo el universo del prototipo (~1.000 empresas, ingesta/universo.json)")
+    src.add_argument("--pendientes", action="store_true",
+                     help="Solo las empresas del universo que aún no tienen precio (nuevas en la lista)")
     ap.add_argument("--rango", default="10y", help="10y la primera vez; 5d para actualizar a diario")
     ap.add_argument("--db", type=Path, default=DATA / "ancla.db")
     args = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
 
     client = SecClient(DATA / "raw")
-    companies = universo.lista(client) if args.todas else universo.by_tickers(client, args.tickers.split(","))
     con = db.connect(args.db)
     con.executescript(SCHEMA)
+    if args.pendientes:
+        companies = universo.faltan(con, universo.lista(client), "quotes")
+        print(f"{len(companies)} empresas del universo sin precio todavía.")
+    else:
+        companies = universo.lista(client) if args.todas else universo.by_tickers(client, args.tickers.split(","))
+        companies = companies + [{"ticker": t} for t in REFERENCIAS]
     prov = YahooPrices()
     failed = []
-    companies = companies + [{"ticker": t} for t in REFERENCIAS]
     t0 = time.monotonic()
     for c in companies:
         try:

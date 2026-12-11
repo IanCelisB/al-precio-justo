@@ -52,6 +52,18 @@ EXPO_PUBLIC_ANCLA_DEMO=1 EXPO_PUBLIC_BASE=/al-precio-justo EXPO_BASE_URL=/al-pre
 
 En GitHub hay que definir el secreto `SEC_USER_AGENT` (nombre y email de contacto para la SEC) y activar Pages con origen «GitHub Actions».
 
+### Carga general y carga diaria (workflow «Demo en GitHub Pages»)
+
+La base completa se guarda entre ejecuciones en la versión `datos-ingesta` del repositorio; la que usa la API, en `datos`.
+
+| Modo | Cuándo | Qué hace |
+|---|---|---|
+| `general` | A mano (Actions → Run workflow → modo «general»): la primera vez, al cambiar cómo se calculan las cifras o si la base guardada se daña | Arma la base desde cero: trimestres de todo el universo, 10 años de precios, tipos de cambio y perfiles |
+| `diario` | De lunes a viernes tras el cierre (y a mano) | Parte de la base guardada y solo agrega lo nuevo (`py -m ingesta.diario`): empresas con 10-Q / 10-K nuevos en el índice diario de EDGAR, empresas recién agregadas a `ingesta/universo.json`, precios recientes (5 días, o más si la base llevaba días sin actualizarse), tipos de cambio y perfiles que falten |
+| `publicar` | Al subir cambios a `main` | No toca los datos: vuelve a armar la página con la base guardada |
+
+Para cargar a mano solo lo que falte: `py -m ingesta.ejecutar --pendientes`, `py -m ingesta.precios --pendientes` y `py -m ingesta.perfil --pendientes`.
+
 ## Puesta en marcha
 
 Requisitos: Python 3.11+ y Node 24+.
