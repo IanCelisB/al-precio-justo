@@ -54,9 +54,17 @@ def main(argv: list[str] | None = None) -> int:
 
 def cargar(con, client: SecClient, c: dict, refresh: bool = False):
     """Trimestres de una empresa desde los datos XBRL de la SEC (companyfacts), guardados en la base."""
+    if c.get("reporte") in ("20-F", "40-F"):
+        from . import extranjeras
+        return extranjeras.cargar(con, client, c, refresh)
     docs = [client.company_facts(cik, refresh) for cik in universo.PREDECESSOR_CIKS.get(c["ticker"], [])]
     docs.append(client.company_facts(c["cik"], refresh))
     quarters = build_quarters(merge_company_facts(*docs))
+    if not quarters:
+        # Presenta 10-K pero en otra moneda (Enbridge, en dólares canadienses) o con las NIIF: se lee
+        # como extranjera, que detecta etiquetas y moneda.
+        from . import extranjeras
+        return extranjeras.cargar(con, client, c, refresh, facts=docs[-1])
     issues = validate(quarters)
     db.save_company(con, c, quarters, issues)
     return quarters, issues
