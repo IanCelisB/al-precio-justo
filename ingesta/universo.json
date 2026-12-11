@@ -17357,14 +17357,6 @@
 "reporte": "10-K"
 },
 {
-"ticker": "ENO",
-"name": "ENTERGY NEW ORLEANS, LLC",
-"sector": "Utilities",
-"cik": 71508,
-"indice": "NYSE",
-"reporte": "10-K"
-},
-{
 "ticker": "ETI-P",
 "name": "ENTERGY TEXAS, INC.",
 "sector": "Utilities",
@@ -38859,14 +38851,6 @@
 "cik": 1508475,
 "indice": "Nasdaq",
 "reporte": "20-F"
-},
-{
-"ticker": "VOC",
-"name": "VOC Energy Trust",
-"sector": "Energy",
-"cik": 1505413,
-"indice": "NYSE",
-"reporte": "10-K"
 },
 {
 "ticker": "VOD",

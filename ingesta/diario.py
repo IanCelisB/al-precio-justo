@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+import traceback
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -106,28 +107,41 @@ def main(argv: list[str] | None = None) -> int:
         r = {"dias": 0, "empresas": 0, "error": 1}
         print(f"  ⚠ No se pudo leer el índice de EDGAR ({e}); se reintenta en la próxima carga.\n", flush=True)
 
-    print("== 2. Empresas nuevas en la lista", flush=True)
-    nuevas = universo.faltan(con, empresas, "companies")
-    print(f"{len(nuevas)} empresas sin datos todavía.", flush=True)
-    if nuevas:
-        ejecutar.cargar_lista(con, client, nuevas, db_path=args.db)
+    fallos: list[str] = []
 
-    print("\n== 3. Precios", flush=True)
-    precios.main(["--pendientes", "--rango", "10y", "--db", str(args.db)])
-    con.executescript(precios.SCHEMA)
-    ultimo = con.execute("SELECT MAX(day) FROM prices_daily WHERE ticker = 'SPY'").fetchone()[0]
-    rango = rango_precios(ultimo, date.today())
-    print(f"Último cierre guardado: {ultimo or '—'} → se piden los precios de {rango}.", flush=True)
-    precios.main(["--todas", "--rango", rango, "--db", str(args.db)])
+    def paso(titulo: str, fn) -> None:
+        """Cada paso por separado: si uno se cae (red, Yahoo, Wikidata…), los demás igual se hacen."""
+        print(f"\n== {titulo}", flush=True)
+        try:
+            fn()
+        except Exception:  # noqa: BLE001 — se informa y se sigue; se reintenta en la próxima carga
+            fallos.append(titulo)
+            print(f"  ✗ Falló «{titulo}»; se sigue con lo demás y se reintenta en la próxima carga:", flush=True)
+            traceback.print_exc(file=sys.stdout)
 
-    print("\n== 4. Tipos de cambio", flush=True)
-    divisas.main(["--db", str(args.db)])
+    def empresas_nuevas() -> None:
+        nuevas = universo.faltan(con, empresas, "companies")
+        print(f"{len(nuevas)} empresas sin datos todavía.", flush=True)
+        if nuevas:
+            ejecutar.cargar_lista(con, client, nuevas, db_path=args.db)
 
-    print("\n== 5. Perfiles que faltan", flush=True)
-    perfil.main(["--pendientes", "--db", str(args.db)])
+    def precios_del_dia() -> None:
+        precios.main(["--pendientes", "--rango", "10y", "--db", str(args.db)])
+        con.executescript(precios.SCHEMA)
+        ultimo = con.execute("SELECT MAX(day) FROM prices_daily WHERE ticker = 'SPY'").fetchone()[0]
+        rango = rango_precios(ultimo, date.today())
+        print(f"Último cierre guardado: {ultimo or '—'} → se piden los precios de {rango}.", flush=True)
+        precios.main(["--todas", "--rango", rango, "--db", str(args.db)])
+
+    paso("2. Empresas nuevas en la lista", empresas_nuevas)
+    paso("3. Precios", precios_del_dia)
+    paso("4. Tipos de cambio", lambda: divisas.main(["--db", str(args.db)]))
+    paso("5. Perfiles que faltan", lambda: perfil.main(["--pendientes", "--db", str(args.db)]))
+    if fallos:
+        print(f"\n⚠ Pasos con fallo: {', '.join(fallos)}.")
 
     print(f"\nCarga diaria terminada en {time.monotonic() - t0:.0f} s.")
-    return 0 if not r["error"] else 1
+    return 0 if not r["error"] and not fallos else 1
 
 
 if __name__ == "__main__":
