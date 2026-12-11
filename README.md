@@ -6,7 +6,7 @@ trimestrales, frente a su precio de hoy.
 **Demo:** https://iancelisb.github.io/al-precio-justo/
 
 La demo es la app (Expo web) compilada en **modo demo**: lee una foto de los datos
-de las ~1.000 empresas en vez de la API, entra como invitado (sin Google) y guarda
+de las empresas en vez de la API, entra como invitado (sin Google) y guarda
 las empresas seguidas, las métricas y el simulador en el navegador. Se vuelve a
 publicar con cada cambio en `main` y de lunes a viernes tras el cierre
 ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)). La app real no
@@ -35,9 +35,15 @@ Web y móvil comparten el mismo lenguaje visual: **claro por defecto** (papel c�
 - **Listas**: cada usuario crea las que quiera («Quiero comprar», «Tengo», «Quiero vender», «Me gusta mirar»…) y guarda cada empresa en una o varias.
 - **Perfil y comunidad**: foto, nombre y presentación propios; un muro con lo que publican todos (con una empresa o el resultado de su cartera del simulador para que otros la copien), me gusta, comentarios, perfiles públicos (nunca se muestra el email) y un buzón de comentarios, sugerencias y reclamos. En la demo, todo queda en el navegador.
 
-## Universo (prototipo: ~1.000 empresas)
+## Universo: todo NYSE y Nasdaq
 
-La lista está en `ingesta/universo.json` (la lee `ingesta/universo.py`): **S&P 500 + S&P 400 + ~70 populares** entre inversores minoristas (MercadoLibre, Snowflake, Roblox, SoFi…), 971 en total. Solo empresas que presentan 10‑Q/10‑K; las extranjeras (20‑F) y las chilenas (CMF) quedan para cuando escalemos. Para agregar o quitar empresas, edita ese archivo (ticker, nombre, sector, CIK de la SEC e índice).
+La lista está en `ingesta/universo.json` (la lee `ingesta/universo.py`), **5.173 empresas**:
+
+- Las 971 de partida (**S&P 500 + S&P 400 + ~70 populares** como MercadoLibre, Snowflake o Roblox), con sector e índice revisados a mano.
+- Todas las demás acciones comunes de **NYSE y Nasdaq** según la SEC (`py -m ingesta.ampliar_universo`): sector por código SIC e `indice` = «NYSE» o «Nasdaq». Quedan fuera warrants, units, preferentes, SPAC y fondos sin reportes propios.
+- Las **extranjeras** (20-F / 40-F, 1.112) llevan `"reporte"` y la carga las salta hasta tener su lector. Las chilenas (CMF) vienen después.
+
+Para volver a ampliar (empresas nuevas en bolsa), ejecuta `py -m ingesta.ampliar_universo` con `SEC_USER_AGENT` definido: conserva las que ya están y agrega las nuevas; la carga diaria las carga completas al día siguiente.
 
 **Espacio**: de cada documento solo se guardan las ~40 etiquetas que usan las métricas (un 8 % de sus cifras, con resultados idénticos) y el documento se borra tras leerlo. Con `ANCLA_GUARDAR_DOCUMENTOS=1` se conservan los documentos y todas sus cifras.
 
@@ -70,7 +76,7 @@ Requisitos: Python 3.11+ y Node 24+.
 
 ```bash
 npm install
-py -m ingesta.ejecutar --todas        # trimestres de las ~1.000 empresas (~6 min)
+py -m ingesta.ejecutar --todas        # trimestres de todo el universo
 py -m ingesta.precios --todas         # 10 años de precios diarios (~15 min)
 npm run api                           # http://localhost:4000
 npm run web                           # http://localhost:3000

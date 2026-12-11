@@ -109,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--tickers")
     src.add_argument("--todas", "--sp500", dest="todas", action="store_true",
-                     help="Todo el universo del prototipo (~1.000 empresas, ingesta/universo.json)")
+                     help="Todo el universo (ingesta/universo.json)")
     src.add_argument("--pendientes", action="store_true",
                      help="Solo las empresas del universo que aún no tienen precio (nuevas en la lista)")
     ap.add_argument("--rango", default="10y", help="10y la primera vez; 5d para actualizar a diario")

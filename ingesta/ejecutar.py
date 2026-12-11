@@ -29,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--tickers", help="Lista separada por comas, p. ej. AAPL,MSFT")
     src.add_argument("--todas", "--sp500", dest="todas", action="store_true",
-                     help="Todo el universo del prototipo (~1.000 empresas, ingesta/universo.json)")
+                     help="Todo el universo (ingesta/universo.json)")
     src.add_argument("--pendientes", action="store_true",
                      help="Solo las empresas del universo que aún no están en la base (nuevas en la lista)")
     ap.add_argument("--limit", type=int, help="Procesar solo las primeras N empresas")
