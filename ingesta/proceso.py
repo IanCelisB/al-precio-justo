@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--tickers", help="Lista separada por comas, p. ej. AAPL,MSFT")
     src.add_argument("--todas", "--sp500", dest="todas", action="store_true",
-                     help="Todo el universo del prototipo (~1.000 empresas, ingesta/universo.json)")
+                     help="Todo el universo (ingesta/universo.json)")
     ap.add_argument("--desde", type=date.fromisoformat, default=date(2009, 1, 1),
                     help="Solo reportes presentados desde esta fecha (AAAA-MM-DD)")
     ap.add_argument("--limit", type=int)

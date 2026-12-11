@@ -1,8 +1,9 @@
 """Lista de empresas a seguir.
 
-Universo del prototipo (~1.000 empresas): S&P 500, S&P 400 (medianas) y populares entre
-inversores minoristas, que presentan 10-Q / 10-K a la SEC. Las extranjeras (20-F) llegan
-en otra fase.
+Universo: todas las empresas de NYSE y Nasdaq (ingesta/ampliar_universo.py). Las primeras
+~1.000 (S&P 500, S&P 400 y populares) tienen sector e índice revisados a mano; el resto, el
+sector según su código SIC de la SEC. Las extranjeras (20-F / 40-F) están marcadas con
+"reporte" y se leen en otra fase.
 
 La lista está fija en ingesta/universo.json (versionada) para que no cambie sola de un
 día a otro. En producción debe venir de una fuente con licencia.
@@ -23,9 +24,11 @@ PREDECESSOR_CIKS: dict[str, list[int]] = {
 }
 
 
-def lista(client: SecClient | None = None) -> list[dict]:
-    """El universo del prototipo (ingesta/universo.json)."""
-    return json.loads(ARCHIVO.read_text(encoding="utf-8"))
+def lista(client: SecClient | None = None, extranjeras: bool = False) -> list[dict]:
+    """El universo (ingesta/universo.json). Por defecto solo las que presentan 10-K / 10-Q: las
+    extranjeras (20-F / 40-F, marcadas con "reporte") se leen en otra fase."""
+    todas = json.loads(ARCHIVO.read_text(encoding="utf-8"))
+    return todas if extranjeras else [c for c in todas if c.get("reporte", "10-K") == "10-K"]
 
 
 def faltan(con, empresas: list[dict], tabla: str) -> list[dict]:
