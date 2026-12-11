@@ -34,6 +34,9 @@ TICKER_COMUN = re.compile(r"^[A-Z]{1,5}(-[A-Z])?$")
 QUINTA_LETRA_NO_COMUN = set("WURPZ")
 # Fideicomisos y fondos: no tienen resultados propios que valorar.
 SIC_FUERA = {6770, 6221, 6189, 6792, 6795}  # SPAC, materias primas, emisores de ABS, regalías, patentes
+# Cotizan, pero la SEC no tiene sus datos XBRL (companyfacts responde 404): filiales que solo emiten
+# deuda y fideicomisos de regalías.
+SIN_DATOS_SEC = {"ENO", "VOC"}
 NOMBRE_FUERA = re.compile(r"\b(TRUST UNITS?|ETF|FUND|ACQUISITION CORP|ROYALTY TRUST)\b", re.I)
 
 
@@ -131,7 +134,7 @@ def resumen_presentaciones(client: SecClient, cik: int) -> dict:
 def entra(c: dict, r: dict) -> bool:
     if r.get("reporte") is None:          # no presenta reportes periódicos (fondos, ETF, emisores de deuda)
         return False
-    if r.get("sic") in SIC_FUERA or NOMBRE_FUERA.search(c["name"]):
+    if r.get("sic") in SIC_FUERA or NOMBRE_FUERA.search(c["name"]) or c["ticker"] in SIN_DATOS_SEC:
         return False
     return True
 

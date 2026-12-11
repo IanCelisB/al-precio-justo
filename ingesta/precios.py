@@ -12,6 +12,7 @@ Ejemplos:
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import sqlite3
 import sys
@@ -71,13 +72,29 @@ class YahooPrices:
         self._last = time.monotonic()
         req = urllib.request.Request(self.URL.format(symbol=self.symbol(ticker), range=rng),
                                      headers={"User-Agent": "Mozilla/5.0 (AlPrecioJusto prototipo)"})
-        try:
-            with urllib.request.urlopen(req, timeout=30) as r:
-                doc = json.loads(r.read())
-        except urllib.error.HTTPError as e:
-            raise PriceError(f"HTTP {e.code}") from e
-        except urllib.error.URLError as e:
-            raise PriceError(str(e.reason)) from e
+        doc = None
+        for intento in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    doc = json.loads(r.read())
+                break
+            except urllib.error.HTTPError as e:
+                if e.code in (429, 500, 502, 503, 504) and intento < 2:
+                    time.sleep(2 ** (intento + 1))
+                    continue
+                raise PriceError(f"HTTP {e.code}") from e
+            except urllib.error.URLError as e:
+                if intento < 2:
+                    time.sleep(2 ** (intento + 1))
+                    continue
+                raise PriceError(str(e.reason)) from e
+            except (OSError, http.client.HTTPException, ValueError) as e:
+                # Conexión cortada o lenta a mitad de la respuesta (TimeoutError, ConnectionResetError…):
+                # se reintenta y, si sigue, esa empresa queda sin precio hoy; las demás siguen.
+                if intento < 2:
+                    time.sleep(2 ** (intento + 1))
+                    continue
+                raise PriceError(f"{type(e).__name__}: {e}") from e
         res = (doc.get("chart") or {}).get("result") or []
         if not res:
             raise PriceError("sin datos")
