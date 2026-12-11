@@ -394,14 +394,21 @@ def main(argv: list[str] | None = None) -> int:
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--tickers")
     src.add_argument("--todas", action="store_true")
+    src.add_argument("--pendientes", action="store_true", help="Solo las empresas del universo que aún no tienen perfil")
     ap.add_argument("--db", type=Path, default=DATA / "ancla.db")
     args = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
 
     client = SecClient(DATA / "raw")
-    empresas = universo.lista(client) if args.todas else universo.by_tickers(client, args.tickers.split(","))
     con = db.connect(args.db)
     con.executescript(SCHEMA)
+    if args.pendientes:
+        empresas = universo.faltan(con, universo.lista(client), "perfiles")
+        print(f"{len(empresas)} empresas del universo sin perfil todavía.")
+        if not empresas:
+            return 0
+    else:
+        empresas = universo.lista(client) if args.todas else universo.by_tickers(client, args.tickers.split(","))
     t0 = time.monotonic()
     wd = wikidata([e["cik"] for e in empresas])
     print(f"Wikidata: {len(wd)} de {len(empresas)} empresas encontradas ({time.monotonic() - t0:.0f} s)")

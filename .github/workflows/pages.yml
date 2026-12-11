@@ -1,27 +1,41 @@
 # Datos de mercado y página en GitHub Pages.
 #
-# Arma la base de datos desde cero (reportes de la SEC + precios), la publica en la
-# versión "datos" del repositorio (de ahí la descarga la API en Render) y publica la
-# app (Expo web) en GitHub Pages:
+# Tres modos (la base completa se guarda entre ejecuciones en la versión "datos-ingesta"):
+#   - general: arma la base desde cero (reportes de la SEC, 10 años de precios, perfiles). Se lanza
+#     a mano (Actions → Demo en GitHub Pages → Run workflow → modo «general»), p. ej. la primera vez,
+#     al cambiar la forma de calcular las cifras o si la base guardada se daña.
+#   - diario: parte de la base guardada y solo agrega lo nuevo (ingesta/diario.py): las empresas con
+#     10-Q / 10-K nuevos en EDGAR, las que entraron a la lista, los precios de los últimos 5 días, los
+#     tipos de cambio y los perfiles que falten. Corre de lunes a viernes tras el cierre de la bolsa.
+#   - publicar: no toca los datos; vuelve a armar la página con la base guardada. Es lo que pasa al
+#     subir cambios a main (los cambios en la ingesta se aplican en la siguiente carga).
+#
+# En los modos general y diario la base se publica también en la versión "datos" (de ahí la descarga
+# la API en Render). La app (Expo web) va a GitHub Pages:
 #   - Sin la variable del repositorio API_URL: modo demo (foto fija de los datos,
 #     todo guardado en el navegador; EXPO_PUBLIC_ANCLA_DEMO=1).
 #   - Con API_URL (p. ej. https://al-precio-justo-api.onrender.com): la app real,
 #     conectada a la API, con login de Google (variable GOOGLE_WEB_CLIENT_ID), avisos
 #     y base de datos Postgres.
 #
-# Se ejecuta al subir cambios a main, a mano y de lunes a viernes tras el cierre de la bolsa.
-# Si una ejecución falla, la página sigue mostrando la última versión publicada.
+# Si una ejecución falla, la página y las bases guardadas siguen en su última versión buena.
 name: Demo en GitHub Pages
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      modo:
+        description: "general = todo desde cero; diario = solo lo nuevo; publicar = solo la página"
+        type: choice
+        options: [diario, general, publicar]
+        default: diario
   schedule:
     - cron: "30 22 * * 1-5"
 
 permissions:
-  contents: write     # publicar la base en la versión "datos"
+  contents: write     # publicar las bases en las versiones "datos" y "datos-ingesta"
   pages: write
   id-token: write
 
@@ -32,11 +46,13 @@ concurrency:
 jobs:
   construir:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 350
     env:
       # Nombre y email de contacto que exige la SEC (secreto del repositorio).
       SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
       BASE: /${{ github.event.repository.name }}
+      GH_TOKEN: ${{ github.token }}
+      MODO: ${{ github.event_name == 'workflow_dispatch' && inputs.modo || (github.event_name == 'schedule' && 'diario' || 'publicar') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -50,28 +66,65 @@ jobs:
           cache: npm
 
       - name: Dependencias
-        run: npm ci
+        run: |
+          echo "Modo: $MODO"
+          npm ci
 
-      - name: Trimestres de las ~1.000 empresas (SEC)
+      - name: Base guardada (diario y publicar)
+        if: env.MODO != 'general'
+        run: |
+          mkdir -p data
+          if gh release download datos-ingesta --pattern ancla-completa.db.gz --dir . --clobber; then
+            echo "Base completa de la última carga."
+            gunzip -c ancla-completa.db.gz > data/ancla.db
+          elif gh release download datos --pattern ancla.db.gz --dir . --clobber; then
+            # Primera vez con este workflow: se parte de la base que usa la API (le faltan solo tablas
+            # que la carga diaria no necesita).
+            echo "::warning::No hay base completa guardada todavía; se parte de la versión «datos»."
+            gunzip -c ancla.db.gz > data/ancla.db
+          else
+            echo "::error::No hay ninguna base guardada. Lanza el workflow a mano con el modo «general»."
+            exit 1
+          fi
+          rm -f ancla-completa.db.gz ancla.db.gz
+          ls -lh data/ancla.db
+
+      - name: "Carga general: trimestres de todas las empresas (SEC)"
+        if: env.MODO == 'general'
         run: |
           test -n "$SEC_USER_AGENT" || { echo "Falta el secreto SEC_USER_AGENT"; exit 1; }
           python -m ingesta.ejecutar --todas | tail -15 || true
-          n=$(python -c "import sqlite3; print(sqlite3.connect('data/ancla.db').execute('select count(*) from companies').fetchone()[0])")
-          echo "Empresas con trimestres: $n"
-          test "$n" -ge 900 || { echo "Muy pocas empresas: no se publica"; exit 1; }
 
-      - name: Precios (10 años)
-        run: |
-          python -m ingesta.precios --todas --rango 10y || true
-          n=$(python -c "import sqlite3; print(sqlite3.connect('data/ancla.db').execute('select count(*) from quotes').fetchone()[0])")
-          echo "Empresas con precio: $n"
-          test "$n" -ge 800 || { echo "Muy pocas empresas con precio: no se publica"; exit 1; }
+      - name: "Carga general: precios (10 años)"
+        if: env.MODO == 'general'
+        run: python -m ingesta.precios --todas --rango 10y | tail -15 || true
 
-      - name: Tipos de cambio (BCE y Banco Central de Chile)
+      - name: "Carga general: tipos de cambio"
+        if: env.MODO == 'general'
         run: python -m ingesta.divisas || true
 
-      - name: Perfiles (Wikidata y desglose de ventas del último 10-K)
+      - name: "Carga general: perfiles (Wikidata y desglose de ventas del último 10-K)"
+        if: env.MODO == 'general'
         run: python -m ingesta.perfil --todas | tail -5 || true
+
+      - name: "Carga diaria: solo lo nuevo"
+        if: env.MODO == 'diario'
+        run: |
+          test -n "$SEC_USER_AGENT" || { echo "Falta el secreto SEC_USER_AGENT"; exit 1; }
+          python -m ingesta.diario || true
+
+      - name: Revisión mínima antes de publicar
+        run: |
+          python - <<'EOF'
+          import sqlite3, sys
+          c = sqlite3.connect("data/ancla.db")
+          n = c.execute("select count(*) from companies").fetchone()[0]
+          p = c.execute("select count(*) from quotes").fetchone()[0]
+          d = c.execute("select max(day) from prices_daily").fetchone()[0]
+          print(f"Empresas con trimestres: {n}; con precio: {p}; último cierre: {d}")
+          if n < 900: sys.exit("Muy pocas empresas: no se publica")
+          if p < 800: sys.exit("Muy pocas empresas con precio: no se publica")
+          EOF
 
       - name: API y foto de los datos
         run: |
@@ -79,16 +132,20 @@ jobs:
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:4000/salud && break; sleep 2; done
           node apps/api/src/foto-demo.ts
 
-      - name: Base para la API publicada (versión "datos")
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Guardar las bases (versiones "datos-ingesta" y "datos")
+        if: env.MODO != 'publicar'
         run: |
-          # Copia sin las tablas que solo usa la ingesta, comprimida.
+          # Base completa, para que la próxima carga diaria parta de aquí.
+          gzip -9 -c data/ancla.db > ancla-completa.db.gz
+          gh release view datos-ingesta > /dev/null 2>&1 || gh release create datos-ingesta --title "Base de la ingesta" \
+            --latest=false --notes "Base completa de la última carga (general o diaria). La siguiente carga diaria parte de aquí."
+          gh release upload datos-ingesta ancla-completa.db.gz --clobber
+          # Copia para la API publicada, sin las tablas que solo usa la ingesta.
           rm -f ancla-api.db
           python -c "import sqlite3; sqlite3.connect('data/ancla.db').execute(\"VACUUM INTO 'ancla-api.db'\")"
           python -c "import sqlite3; c = sqlite3.connect('ancla-api.db'); c.execute('DROP TABLE IF EXISTS facts'); c.execute('DROP TABLE IF EXISTS quality_issues'); c.commit(); c.execute('VACUUM')"
           gzip -9 -c ancla-api.db > ancla.db.gz
-          ls -lh ancla-api.db ancla.db.gz
+          ls -lh ancla-completa.db.gz ancla-api.db ancla.db.gz
           gh release view datos > /dev/null 2>&1 || gh release create datos --title "Datos de mercado" --latest=false \
             --notes "Base de datos de mercado que usa la API publicada. Se reemplaza en cada actualización."
           gh release upload datos ancla.db.gz --clobber

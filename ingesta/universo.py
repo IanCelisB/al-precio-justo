@@ -28,6 +28,15 @@ def lista(client: SecClient | None = None) -> list[dict]:
     return json.loads(ARCHIVO.read_text(encoding="utf-8"))
 
 
+def faltan(con, empresas: list[dict], tabla: str) -> list[dict]:
+    """Empresas de la lista que aún no tienen fila en `tabla` (companies, quotes, perfiles…): las recién agregadas."""
+    try:
+        hay = {r[0] for r in con.execute(f"SELECT ticker FROM {tabla}")}
+    except Exception:  # la tabla todavía no existe: faltan todas
+        hay = set()
+    return [c for c in empresas if c["ticker"] not in hay]
+
+
 def by_tickers(client: SecClient, tickers: list[str]) -> list[dict]:
     """Empresas concretas. Busca primero en el universo (trae CIK y sector) y,
     si no está, en el listado oficial de la SEC (requiere SEC_USER_AGENT con email)."""
