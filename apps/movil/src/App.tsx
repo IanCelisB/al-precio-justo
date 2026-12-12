@@ -1,3 +1,4 @@
+import { uso } from "@ancla/valoracion/uso";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, Text, View, useColorScheme, useWindowDimensions,
@@ -62,6 +63,9 @@ function Raiz({ cargadas }: { cargadas: boolean }) {
   const [config, setConfig] = useState(false);
   const [avisos, setAvisos] = useState(false);
   const nav: EstadoNav = { pestana, setPestana, empresa, setEmpresa, config, setConfig, avisos, setAvisos };
+  // La app no cambia de URL: cada pantalla se anota como evento para ver el recorrido.
+  const pantalla = empresa ? "Empresa" : config ? "Configuración" : avisos ? "Avisos" : pestana;
+  useEffect(() => { uso("pantalla", { pantalla, ticker: empresa ?? undefined }); }, [pantalla, empresa]);
   const oscuroActivo = tema.bg === PALETA.oscuro.bg;
   return (
     <>

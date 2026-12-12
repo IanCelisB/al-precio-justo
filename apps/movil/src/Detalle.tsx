@@ -8,6 +8,7 @@ import { divisaActual } from "@ancla/valoracion/formato";
 import { textoEje } from "@ancla/valoracion/ejes";
 import { caidaDesdeMaximo } from "@ancla/valoracion/ficha";
 import { peg, proyecciones } from "@ancla/valoracion/estimaciones";
+import { uso } from "@ancla/valoracion/uso";
 import { fuentes } from "./tema";
 import { dinero, fechaCorta, nombreCorto, porcentaje, porcentajeConSigno } from "@ancla/valoracion/formato";
 import {
@@ -71,6 +72,7 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
 
   const alternar = (id: string) => {
     const ids = extra.includes(id) ? extra.filter((x) => x !== id) : [...extra, id];
+    uso(extra.includes(id) ? "metrica_quitar" : "metrica_agregar", { metrica: id, ticker });
     setExtra(ids);
     if (sesion.yo) { sesion.guardarMetricas(ids).catch(() => {}); return; }
     AsyncStorage.setItem(CLAVE_GUARDADO, JSON.stringify(ids)).catch(() => {});
@@ -83,7 +85,7 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
       if ((PERIODOS_METRICAS as readonly number[]).includes(n)) setAnios(n as PeriodoMetricas);
     }).catch(() => {});
   }, []);
-  const elegirPeriodo = (a: PeriodoMetricas) => { setAnios(a); AsyncStorage.setItem(CLAVE_PERIODO, String(a)).catch(() => {}); };
+  const elegirPeriodo = (a: PeriodoMetricas) => { setAnios(a); uso("metricas_periodo", { anios: a }); AsyncStorage.setItem(CLAVE_PERIODO, String(a)).catch(() => {}); };
 
   const [vista, setVista] = useState<VistaMetricas>(VISTA_POR_DEFECTO);
   const [orden, setOrden] = useState<string[]>([]);
@@ -95,7 +97,7 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
       if (Array.isArray(ids)) setOrden(ids.filter((id: unknown) => typeof id === "string"));
     }).catch(() => {});
   }, []);
-  const elegirVista = (v: VistaMetricas) => { setVista(v); AsyncStorage.setItem(CLAVE_VISTA, v).catch(() => {}); };
+  const elegirVista = (v: VistaMetricas) => { setVista(v); uso("metricas_vista", { vista: v }); AsyncStorage.setItem(CLAVE_VISTA, v).catch(() => {}); };
   const visibles = ordenar([...PRINCIPALES.map((m) => m.id), ...extra], orden);
   const moverMetrica = (id: string, paso: -1 | 1) => {
     const nuevo = mover(visibles, id, paso);
@@ -291,7 +293,7 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
                   </Pressable>
                 );
               })}
-              <Pressable onPress={() => setOrdenando(!ordenando)} accessibilityRole="button" accessibilityState={{ selected: ordenando }}
+              <Pressable onPress={() => { if (!ordenando) uso("metricas_ordenar"); setOrdenando(!ordenando); }} accessibilityRole="button" accessibilityState={{ selected: ordenando }}
                 style={({ pressed }) => [{ marginLeft: "auto", paddingVertical: 5 }, pressed && { opacity: 0.6 }]}>
                 <Text style={[s.uiB, { fontSize: 13, color: tema.link }]}>{ordenando ? "Listo" : "↕ Ordenar"}</Text>
               </Pressable>
@@ -452,7 +454,7 @@ function TarjetaMetrica({ m, ctx, s, tema, serieDe, anios, onQuitar, orden }: {
       {eligiendo && !comparar && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
           {comparables(m).map((o) => (
-            <Pressable key={o.id} onPress={() => { setComparar(o); setEligiendo(false); }} accessibilityRole="button"
+            <Pressable key={o.id} onPress={() => { setComparar(o); setEligiendo(false); uso("metrica_comparar", { metrica: m.id, con: o.id }); }} accessibilityRole="button"
               style={[s.chip, { paddingHorizontal: 10, paddingVertical: 5 }]}>
               <Text style={[s.ui, { fontSize: 12.5, color: tema.fg }]}>{o.nombre}</Text>
             </Pressable>

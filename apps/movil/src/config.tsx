@@ -3,12 +3,13 @@
  * el dispositivo. La divisa se aplica a todos los montos con `establecerDivisa`.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useColorScheme } from "react-native";
+import { Platform, useColorScheme } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ACENTOS, CLAVE_PREFERENCIAS, leerPreferencias, PREFERENCIAS_POR_DEFECTO, type Preferencias,
 } from "@ancla/valoracion/apariencia";
 import { divisa, establecerDivisa } from "@ancla/valoracion/formato";
+import { iniciarUso, uso } from "@ancla/valoracion/uso";
 import { api, type Divisas } from "./api";
 import { claro, oscuro, type Tema } from "./tema";
 
@@ -38,9 +39,10 @@ export function ProveedorConfig({ children }: { children: ReactNode }) {
   const [pref, setPref] = useState<Preferencias>(PREFERENCIAS_POR_DEFECTO);
   const [divisas, setDivisas] = useState<Divisas | null>(null);
   const [sesion, setSesion] = useState<string | null>(null);
+  const [cargadas, setCargadas] = useState(false);   // preferencias leídas del dispositivo
 
   useEffect(() => {
-    AsyncStorage.getItem(CLAVE_PREFERENCIAS).then((t) => setPref(leerPreferencias(t))).catch(() => {});
+    AsyncStorage.getItem(CLAVE_PREFERENCIAS).then((t) => setPref(leerPreferencias(t))).catch(() => {}).finally(() => setCargadas(true));
     AsyncStorage.getItem(CLAVE_SESION_ANONIMA).then(async (s) => {
       const id = s ?? idAleatorio();
       if (!s) await AsyncStorage.setItem(CLAVE_SESION_ANONIMA, id);
@@ -66,7 +68,14 @@ export function ProveedorConfig({ children }: { children: ReactNode }) {
     return modo === "oscuro" ? { ...oscuro, ...a.oscuro } : { ...claro, ...a.claro };
   }, [pref.tema, pref.acento, sistema]);
 
+  // PostHog (clics, mapas de calor y búsquedas): solo en la web, si hay clave y el usuario no lo desactivó.
+  useEffect(() => {
+    if (Platform.OS !== "web" || !cargadas) return;
+    iniciarUso({ clave: process.env.EXPO_PUBLIC_POSTHOG_KEY, host: process.env.EXPO_PUBLIC_POSTHOG_HOST }, pref.analitica);
+  }, [pref.analitica, cargadas]);
+
   const registrarVista = useCallback((ticker: string) => {
+    uso("empresa_vista", { ticker });
     if (pref.analitica && sesion) api.evento("vista", ticker, sesion).catch(() => {});
   }, [pref.analitica, sesion]);
 

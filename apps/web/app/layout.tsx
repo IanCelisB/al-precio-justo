@@ -3,6 +3,7 @@ import { DM_Mono, Figtree, Fraunces } from "next/font/google";
 import "./globals.css";
 import { Navegacion } from "@/components/Navegacion";
 import { DivisaCliente } from "@/components/Preferencias";
+import { Uso } from "@/components/Uso";
 import { preferencias } from "@/lib/preferencias";
 import { ACENTOS } from "@ancla/valoracion/apariencia";
 
@@ -33,6 +34,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
       <body>
         {acento && <style dangerouslySetInnerHTML={{ __html: acento }} />}
         <DivisaCliente divisa={divisa} />
+        <Uso permitido={pref.analitica} />
         <Navegacion />
         {children}
       </body>

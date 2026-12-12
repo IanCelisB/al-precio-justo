@@ -1,4 +1,5 @@
 /** Configuración: tema, color de acento, divisa y uso anónimo. */
+import { uso } from "@ancla/valoracion/uso";
 import { Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ACENTOS, MODOS, type Acento } from "@ancla/valoracion/apariencia";
@@ -60,7 +61,7 @@ export function Configuracion({ s, tema, volver }: { s: Estilos; tema: Tema; vol
           {Object.entries(DIVISAS).map(([codigo, info]) => {
             const d = detalle.get(codigo);
             const disponible = codigo === "USD" || !!d;
-            return opcion(pref.divisa === codigo, `${info.nombre} (${codigo})`, () => disponible && cambiar({ divisa: codigo }),
+            return opcion(pref.divisa === codigo, `${info.nombre} (${codigo})`, () => { if (disponible) { cambiar({ divisa: codigo }); uso("divisa", { divisa: codigo }); } },
               <Text style={[s.ui, s.muted, { fontSize: 12 }]}>
                 {codigo === "USD" ? "Moneda de los reportes" : d
                   ? `1 USD = ${d.porUsd.toLocaleString("es", { maximumFractionDigits: 4 })} ${codigo} · ${fechaCorta(d.fecha)} · ${d.fuente}`
@@ -74,8 +75,8 @@ export function Configuracion({ s, tema, volver }: { s: Estilos; tema: Tema; vol
             <View style={{ flex: 1 }}>
               <Text style={[s.hd, { fontSize: 18 }]}>Uso anónimo</Text>
               <Text style={[s.ui, s.muted, { fontSize: 12.5 }]}>
-                Cuenta qué empresas se ven para mostrar tendencias y «quienes vieron esta también vieron». Sin nombre ni
-                email: solo un número aleatorio de este dispositivo.
+                Cuenta qué empresas se ven y qué se busca y se toca en la app (con PostHog), para mejorarla y mostrar
+                tendencias. Sin nombre ni email: solo un número aleatorio de este dispositivo.
               </Text>
             </View>
             <Switch value={pref.analitica} onValueChange={(v) => cambiar({ analitica: v })}

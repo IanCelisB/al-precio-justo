@@ -2,7 +2,8 @@
  * Lo primero que ve la persona en Inicio: qué resolvemos y en cuánto tiempo, y un solo paso para
  * avanzar (escribir una empresa). Sin registro: el primer resultado llega en un toque.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { buscadorConPausa, normalizarBusqueda, uso } from "@ancla/valoracion/uso";
 import { ActivityIndicator, Platform, Pressable, Text, TextInput, View, useWindowDimensions } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { diferencia, ETIQUETA } from "@ancla/valoracion";
@@ -45,7 +46,13 @@ export function Gancho({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abri
     return () => { vigente = false; clearTimeout(t); };
   }, [q]);
 
-  const primera = () => { if (res?.[0]) abrir(res[0].ticker); };
+  const anotar = useMemo(() => buscadorConPausa("inicio"), []);
+  useEffect(() => { if (!buscando) anotar(q, res?.length ?? null); }, [res, buscando]);   // eslint-disable-line
+  const abrirDesde = (ticker: string, posicion: number) => {
+    if (q.trim()) uso("busqueda_abrir", { texto: normalizarBusqueda(q), ticker, posicion, origen: "inicio" });
+    abrir(ticker);
+  };
+  const primera = () => { if (res?.[0]) abrirDesde(res[0].ticker, 1); };
 
   return (
     <View style={{ gap: 14, paddingTop: 8, maxWidth: 760 }}>
@@ -67,7 +74,7 @@ export function Gancho({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abri
         <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={tema.muted} strokeWidth={2} strokeLinecap="round">
           <Circle cx={11} cy={11} r={7} /><Path d="m20 20-4-4" />
         </Svg>
-        <TextInput value={q} onChangeText={setQ} placeholder={ancha ? "Escribe una empresa: Apple, KO…" : "Empresa o ticker"} placeholderTextColor={tema.muted}
+        <TextInput nativeID="ph-buscador-inicio" value={q} onChangeText={setQ} placeholder={ancha ? "Escribe una empresa: Apple, KO…" : "Empresa o ticker"} placeholderTextColor={tema.muted}
           style={[s.entrada, { fontSize: 17, paddingVertical: 8 }, Platform.OS === "web" && ({ outlineStyle: "none" } as any)]} autoCorrect={false} autoCapitalize="none" returnKeyType="search"
           onSubmitEditing={primera} accessibilityLabel="Empresa o ticker" />
         <Pressable onPress={primera} accessibilityRole="button" accessibilityLabel="Ver si está barata"
@@ -81,8 +88,8 @@ export function Gancho({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abri
       {res && (
         <View style={{ backgroundColor: tema.card, borderRadius: 18, borderWidth: 1, borderColor: tema.line, padding: 6 }}>
           {res.length === 0 && <Text style={[s.ui, s.muted, { padding: 12 }]}>No encontramos «{q.trim()}». Prueba con el ticker.</Text>}
-          {res.map((e) => (
-            <Pressable key={e.ticker} onPress={() => abrir(e.ticker)} accessibilityRole="button"
+          {res.map((e, i) => (
+            <Pressable key={e.ticker} onPress={() => abrirDesde(e.ticker, i + 1)} accessibilityRole="button"
               accessibilityLabel={`${nombreCorto(e.nombre)}${e.estado ? `, ${ETIQUETA[e.estado]}` : ""}`}
               style={({ pressed, hovered }: any) => [{ flexDirection: "row", alignItems: "center", gap: 12, padding: 10, borderRadius: 12 },
                 (pressed || hovered) && { backgroundColor: tema.bg2 }]}>

@@ -82,8 +82,8 @@ export function FormularioPreferencias({ inicial, detalle }: {
         <label className="config-interruptor">
           <span>
             <b>Uso anónimo</b>
-            <small className="muted">Cuenta qué empresas se ven para mostrar tendencias y «quienes vieron esta también
-              vieron». Sin nombre ni email: solo un número aleatorio de este navegador.</small>
+            <small className="muted">Cuenta qué empresas se ven y qué se busca y se toca en la página (con PostHog), para
+              mejorarla y mostrar tendencias. Sin nombre ni email: solo un número aleatorio de este navegador.</small>
           </span>
           <input type="checkbox" role="switch" checked={p.analitica} onChange={(e) => cambiar({ analitica: e.target.checked })} />
         </label>

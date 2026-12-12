@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { buscadorConPausa } from "@ancla/valoracion/uso";
 import { TIPOS, type Tipo } from "@ancla/valoracion/recomendaciones";
 import type { Resumen } from "@/lib/api";
 import { Tarjeta } from "./Tarjeta";
@@ -30,11 +31,14 @@ export function Buscador({ children, inicial = "" }: { children: React.ReactNode
     return () => { clearTimeout(t); ctl.abort(); };
   }, [q, tipo, buenPrecio, activo]);
 
+  const anotar = useMemo(() => buscadorConPausa("buscar"), []);
+  useEffect(() => { if (q.trim()) anotar(q, res?.total ?? null); }, [res]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <>
       <label className="buscador">
         <svg viewBox="0 0 24 24" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off"
+        <input id="ph-buscador" type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off"
           placeholder="Busca una empresa o ticker: Apple, KO…" aria-label="Buscar empresa" />
       </label>
       <div className="filtros" role="group" aria-label="Filtros">
