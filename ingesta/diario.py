@@ -14,6 +14,7 @@ se lanza a mano. Esta, en cambio, corre cada día hábil sobre la base guardada:
 6. Estimaciones de analistas (PER forward), renovadas cada pocos días.
 7. Relectura gradual: si la lectura de los reportes ganó cifras nuevas (metricas.VERSION_LECTURA),
    relee hasta RELEER_POR_DIA empresas por día (y no más de RELEER_MINUTOS) hasta ponerlas al día.
+8. Traducción al español de los perfiles nuevos o pendientes (ingesta/traducir.py, sin conexión).
 
 Uso:
     py -m ingesta.diario                      # desde el último día revisado
@@ -28,7 +29,7 @@ import traceback
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import db, divisas, ejecutar, estimaciones, perfil, precios, universo
+from . import db, divisas, ejecutar, estimaciones, perfil, precios, traducir, universo
 from .actualizar import SCHEMA as SCHEMA_ESTADO, guardar_estado, indice_del_dia, leer_estado
 from .metricas import FORMS, FORMS_EXTRANJERAS
 from .sec import SecClient, SecError
@@ -178,6 +179,7 @@ def main(argv: list[str] | None = None) -> int:
     paso("6. Estimaciones de analistas (PER forward)",
          lambda: estimaciones.main(["--pendientes", "--db", str(args.db)]))
     paso("7. Relectura con las cifras nuevas", releer)
+    paso("8. Traducción de los perfiles", lambda: traducir.main(["--pendientes", "--minutos", "30", "--db", str(args.db)]))
     if fallos:
         print(f"\n⚠ Pasos con fallo: {', '.join(fallos)}.")
 

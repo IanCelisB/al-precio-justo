@@ -60,6 +60,15 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Traductor sin conexión (Argos Translate)
+        run: pip install ctranslate2 sentencepiece
+
+      - name: Modelo de traducción inglés → español (se descarga una vez y queda en caché)
+        uses: actions/cache@v4
+        with:
+          path: data/modelos/en_es
+          key: argos-en_es-1_0
+
       - uses: actions/setup-node@v4
         with:
           node-version: "26"
@@ -110,6 +119,10 @@ jobs:
       - name: "Carga general: perfiles (Wikidata y desglose de ventas del último 10-K)"
         if: env.MODO == 'general'
         run: python -m ingesta.perfil --todas | tail -5 || true
+
+      - name: "Carga general: traducción de los perfiles"
+        if: env.MODO == 'general'
+        run: python -m ingesta.traducir --pendientes --minutos 120 | tail -3 || true
 
       - name: "Carga diaria: solo lo nuevo"
         if: env.MODO == 'diario'

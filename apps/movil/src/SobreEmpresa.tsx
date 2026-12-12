@@ -17,7 +17,9 @@ const EJES: { id: EjeIngresos; titulo: string }[] = [
 const num = (x: number, d = 1) => x.toLocaleString("es", { maximumFractionDigits: d });
 
 /** Texto con "Ver más": una línea con puntos suspensivos y, al pulsar, la descripción completa. */
-function Descripcion({ s, tema, texto, fuente, fecha }: { s: Estilos; tema: Tema; texto: string; fuente: string; fecha: string }) {
+function Descripcion({ s, tema, texto, fuente, fecha, traducida }: {
+  s: Estilos; tema: Tema; texto: string; fuente: string; fecha: string; traducida: boolean;
+}) {
   const [abierta, setAbierta] = useState(false);
   return (
     <View style={{ gap: 6 }}>
@@ -28,7 +30,9 @@ function Descripcion({ s, tema, texto, fuente, fecha }: { s: Estilos; tema: Tema
         </Pressable>
         {abierta && (
           <Text style={[s.ui, s.muted, { fontSize: 12, textDecorationLine: "underline" }]} onPress={() => Linking.openURL(fuente)}>
-            De su informe anual (10-K) a la SEC, {fechaCorta(fecha)} · en inglés
+            {traducida
+              ? `Traducción automática de su informe anual (10-K) a la SEC, ${fechaCorta(fecha)} · ver original en inglés`
+              : `De su informe anual (10-K) a la SEC, ${fechaCorta(fecha)} · en inglés`}
           </Text>
         )}
       </View>
@@ -87,7 +91,8 @@ export function SobreEmpresa({ s, tema, nombre, perfil, clave, industria }: {
   return (
     <View style={[s.metrica, { gap: 10 }]}>
       <Text style={[s.hd, { fontSize: 18 }]}>Sobre la empresa</Text>
-      {p.actividad && <Descripcion s={s} tema={tema} texto={p.actividad.texto} fuente={p.actividad.fuente} fecha={p.actividad.fecha} />}
+      {p.actividad && <Descripcion s={s} tema={tema} texto={p.actividad.texto} fuente={p.actividad.fuente} fecha={p.actividad.fecha}
+        traducida={p.actividad.traduccion === "automática"} />}
 
       <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
         {ficha.filter(([, v]) => v).map(([k, v]) => celda(k, v!))}

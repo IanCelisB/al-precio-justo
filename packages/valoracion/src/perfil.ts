@@ -21,7 +21,8 @@ export interface AnioIngresos { anio: string; cierre: string; total: number; par
 /** Perfil descriptivo (Wikidata y SEC), tal como lo guarda `ingesta.perfil`. */
 export interface Perfil {
   /** "Item 1. Business" del último 10-K: a qué se dedica, en palabras de la empresa (en inglés). */
-  actividad?: { texto: string; idioma: string; fuente: string; fecha: string } | null;
+  /** «A qué se dedica», del 10-K. `traduccion: "automática"` si se tradujo al español (original en inglés). */
+  actividad?: { texto: string; idioma: string; fuente: string; fecha: string; traduccion?: string } | null;
   /** Ventas por negocio, producto y región de los últimos 5 años fiscales (del más antiguo al más nuevo). */
   ingresosHistoria?: Partial<Record<EjeIngresos, AnioIngresos[]>>;
   fundacion?: string | null;

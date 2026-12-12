@@ -132,7 +132,7 @@ valor se recalculan al instante en el dispositivo y se guardan en él.
 
 `ingesta/perfil.py` arma el perfil de cada empresa con fuentes públicas:
 
-- **A qué se dedica**: los primeros párrafos de «Item 1. Business» de su último 10-K (en inglés; los documentos de la SEC son de dominio público). La app muestra una línea y «Ver más».
+- **A qué se dedica**: los primeros párrafos de «Item 1. Business» de su último 10-K (los documentos de la SEC son de dominio público), **traducidos al español** con `ingesta/traducir.py` (Argos Translate, modelo libre inglés→español que corre sin conexión: sin costo ni límites; el modelo, ~88 MB, se descarga una vez en `data/modelos` y GitHub lo guarda en caché). Se traducen también los nombres de segmentos que vienen en inglés; el original queda guardado y la app indica que es una traducción automática. La app muestra una línea y «Ver más».
 - **Ficha**: fundación, sede y empleados (Wikidata, encontrada por su número de la SEC, CIK); industria y bolsa (SEC).
 - **¿De dónde vienen sus ingresos?**: ventas por negocio, producto y región de los **últimos 5 años fiscales** (el último 10-K y el de hace dos años), leídas por el propio lector de documentos (`lector.read_inline_segments`) con los nombres que usa la empresa. La app muestra cada parte con su crecimiento anual y avisa si las ventas totales caen.
 - **Datos clave** (`packages/valoracion/src/perfil.ts`): capitalización, PER, rentabilidad por dividendo, rango de 52 semanas y beta frente al S&P 500 (2 años, semanal).
