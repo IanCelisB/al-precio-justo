@@ -1,9 +1,10 @@
 """Tipos de cambio del día (unidades de cada moneda por 1 USD).
 
-Fuentes oficiales y gratuitas:
-- Banco Central Europeo (tasas de referencia diarias), vía api.frankfurter.dev:
-  EUR, GBP, MXN, BRL, CAD, CHF, JPY.
+La app muestra los montos en pesos chilenos (por defecto), dólares o euros. Fuentes
+públicas y gratuitas, sin clave:
 - Banco Central de Chile (dólar observado), vía mindicador.cl: CLP.
+  Si no responde, ExchangeRate-API (open.er-api.com, actualización diaria) como respaldo.
+- Banco Central Europeo (tasas de referencia diarias), vía api.frankfurter.dev: EUR.
 
 Se publican una vez por día hábil; `programador` las actualiza cada día.
 
@@ -22,7 +23,7 @@ from . import db
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 UA = "AlPrecioJusto/0.1 (https://github.com/IanCelisB/al-precio-justo)"
-BCE = ["EUR", "GBP", "MXN", "BRL", "CAD", "CHF", "JPY"]
+BCE = ["EUR"]
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS divisas (
@@ -52,6 +53,15 @@ def banco_central_chile() -> list[tuple[str, str, float, str]]:
     return [("CLP", ultimo["fecha"][:10], float(ultimo["valor"]), "Banco Central de Chile (dólar observado)")]
 
 
+def respaldo_clp() -> list[tuple[str, str, float, str]]:
+    d = _json("https://open.er-api.com/v6/latest/USD")
+    if d.get("result") != "success":
+        raise ValueError(f"respuesta {d.get('result')}")
+    from datetime import datetime, timezone
+    fecha = datetime.fromtimestamp(d["time_last_update_unix"], timezone.utc).date().isoformat()
+    return [("CLP", fecha, float(d["rates"]["CLP"]), "ExchangeRate-API (respaldo)")]
+
+
 def actualizar(con: sqlite3.Connection) -> list[str]:
     """Guarda las tasas del día. Devuelve los problemas (una fuente caída no detiene a la otra)."""
     con.executescript(SCHEMA)
@@ -59,9 +69,17 @@ def actualizar(con: sqlite3.Connection) -> list[str]:
     for nombre, f in (("BCE", bce), ("Banco Central de Chile", banco_central_chile)):
         try:
             filas = f()
-        except Exception as e:  # red o formato: se conserva la última tasa conocida
-            problemas.append(f"{nombre}: {e}")
-            continue
+        except Exception as e:  # red o formato
+            if f is banco_central_chile:
+                try:
+                    filas = respaldo_clp()
+                    print(f"  Banco Central de Chile no respondió ({e}); se usa el respaldo")
+                except Exception as e2:  # se conserva la última tasa conocida
+                    problemas.append(f"CLP: {e}; respaldo: {e2}")
+                    continue
+            else:
+                problemas.append(f"{nombre}: {e}")
+                continue
         for codigo, fecha, valor, fuente in filas:
             if not (valor > 0):
                 problemas.append(f"{codigo}: tasa inválida {valor}")

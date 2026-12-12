@@ -15,11 +15,16 @@ export type Acento = "oro" | "azul" | "menta" | "coral";
 export interface Preferencias {
   tema: ModoTema;
   acento: Acento;
-  divisa: string;       // código ISO: USD, CLP, EUR…
+  divisa: string;       // código ISO: CLP (por defecto), USD o EUR
   analitica: boolean;   // enviar vistas anónimas para tendencias
+  /** Versión del formato guardado. Desde la 2 la divisa por defecto es CLP. */
+  v: number;
 }
 
-export const PREFERENCIAS_POR_DEFECTO: Preferencias = { tema: "claro", acento: "oro", divisa: "USD", analitica: true };
+/** Divisas que se pueden elegir en Configuración (la primera es la de por defecto). */
+export const CODIGOS_DIVISA = ["CLP", "USD", "EUR"] as const;
+
+export const PREFERENCIAS_POR_DEFECTO: Preferencias = { tema: "claro", acento: "oro", divisa: "CLP", analitica: true, v: 2 };
 export const CLAVE_PREFERENCIAS = "apj.preferencias";
 
 export const MODOS: { id: ModoTema; nombre: string }[] = [
@@ -68,7 +73,8 @@ export function leerPreferencias(texto: string | null | undefined): Preferencias
   if (g && typeof g === "object") {
     if (MODOS.some((m) => m.id === g.tema)) p.tema = g.tema;
     if (g.acento in ACENTOS) p.acento = g.acento;
-    if (typeof g.divisa === "string" && /^[A-Z]{3}$/.test(g.divisa)) p.divisa = g.divisa;
+    // Antes de la versión 2 se guardaba "USD" aunque nadie lo eligiera: esas pasan a CLP.
+    if (g.v >= 2 && (CODIGOS_DIVISA as readonly string[]).includes(g.divisa)) p.divisa = g.divisa;
     if (typeof g.analitica === "boolean") p.analitica = g.analitica;
   }
   return p;

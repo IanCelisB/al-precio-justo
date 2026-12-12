@@ -142,3 +142,16 @@ test("divisa elegida: convierte al mostrar y vuelve a USD", async () => {
   }
   assert.equal(f.dinero(100), "$100,00");
 });
+
+test("preferencias: pesos chilenos por defecto, USD o EUR a elección", async () => {
+  const { leerPreferencias } = await import("../src/apariencia.ts");
+  const f = await import("../src/formato.ts");
+  assert.deepEqual(Object.keys(f.DIVISAS), ["CLP", "USD", "EUR"]);
+  assert.equal(leerPreferencias(null).divisa, "CLP");
+  // Guardadas antes de la versión 2: "USD" era el valor por defecto, no una elección.
+  assert.equal(leerPreferencias('{"tema":"oscuro","divisa":"USD"}').divisa, "CLP");
+  assert.equal(leerPreferencias('{"tema":"oscuro","divisa":"USD"}').tema, "oscuro");
+  assert.equal(leerPreferencias('{"divisa":"USD","v":2}').divisa, "USD");
+  assert.equal(leerPreferencias('{"divisa":"EUR","v":2}').divisa, "EUR");
+  assert.equal(leerPreferencias('{"divisa":"JPY","v":2}').divisa, "CLP");  // ya no se ofrece
+});

@@ -55,7 +55,7 @@ export function Configuracion({ s, tema, volver }: { s: Estilos; tema: Tema; vol
         <View style={s.metrica}>
           <Text style={[s.hd, { fontSize: 18 }]}>Divisa</Text>
           <Text style={[s.ui, s.muted, { fontSize: 12.5 }]}>
-            Precios, valores y métricas se muestran en esta moneda. El simulador sigue en USD.
+            Precios, valores y métricas se muestran en esta moneda (por defecto, pesos chilenos). Las tasas se actualizan cada día hábil. El simulador sigue en USD.
           </Text>
           {Object.entries(DIVISAS).map(([codigo, info]) => {
             const d = detalle.get(codigo);
