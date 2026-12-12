@@ -155,3 +155,36 @@ test("preferencias: pesos chilenos por defecto, USD o EUR a elección", async ()
   assert.equal(leerPreferencias('{"divisa":"EUR","v":2}').divisa, "EUR");
   assert.equal(leerPreferencias('{"divisa":"JPY","v":2}').divisa, "CLP");  // ya no se ofrece
 });
+
+test("vista anual o trimestral elegida, orden personalizado y métricas comparables", async () => {
+  const { serieMetrica, porId, ordenar, mover, comparables } = await import("../src/metricas.ts");
+  const t = Array.from({ length: 44 }, (_, i) => ({
+    periodo: new Date(Date.UTC(2016, 2 + 3 * i + 1, 0)).toISOString().slice(0, 10), ventas: 100 + i,
+  })) as any;
+  const ventas = porId("ventas")!;
+  assert.equal(serieMetrica(ventas, t, 10, { vista: "trimestral" }).puntos.length, 40);
+  assert.equal(serieMetrica(ventas, t, 10, { vista: "trimestral" }).puntos.filter((p) => p.visible).length, 8);
+  assert.equal(serieMetrica(ventas, t, 2, { vista: "anual" }).modo, "anual");
+  assert.deepEqual(ordenar(["ventas", "beneficios", "per"], ["per", "x", "ventas"]), ["per", "ventas", "beneficios"]);
+  assert.deepEqual(mover(["a", "b", "c"], "c", -1), ["a", "c", "b"]);
+  assert.deepEqual(mover(["a", "b"], "a", -1), ["a", "b"]);
+  const ids = comparables(ventas).map((m) => m.id);
+  assert.ok(ids.includes("beneficios") && ids.includes("fcf") && !ids.includes("per") && !ids.includes("ventas"));
+});
+
+test("métricas de fundamentos: márgenes, EV/EBITDA, ROE y precio / valor libro", async () => {
+  const { porId } = await import("../src/metricas.ts");
+  const t = ["2026-03-31", "2026-06-30", "2026-09-30", "2026-12-31"].map((periodo) => ({
+    periodo, ventas: 100, bruto: 40, operativo: 20, ebitda: 25, beneficios: 10, acciones: 10, deudaNeta: 50, patrimonio: 200,
+  })) as any;
+  const c = { trimestres: t, precio: 30 };       // capitalización 300; valor de empresa 350
+  const v = (id: string) => porId(id)!.valor(c);
+  assert.equal(v("margenBruto"), 0.4);
+  assert.equal(v("margenOperativo"), 0.2);
+  assert.equal(v("ebitda"), 100);
+  assert.equal(v("evEbitda"), 3.5);
+  assert.equal(v("evVentas"), 350 / 400);
+  assert.equal(v("roe"), 40 / 200);
+  assert.equal(v("pVl"), 1.5);
+  assert.equal(porId("margenBruto")!.valor({ trimestres: t.map((q: any) => ({ ...q, bruto: undefined })), precio: 30 }), null);
+});

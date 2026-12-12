@@ -32,3 +32,28 @@ test("PER forward: precio / BPA esperado; sin número si se esperan pérdidas", 
   assert.equal(perForward({ ...base, bpaActual: -1, bpaSiguiente: -2 }, 50, null)!.per, null);
   assert.equal(perForward(null, 50, 1), null);
 });
+
+test("consenso: último año real frente a las estimaciones, en dólares", async () => {
+  const { consenso } = await import("../src/estimaciones.ts");
+  const t = ["2025-03-31", "2025-06-30", "2025-09-30", "2025-12-31", "2026-03-31"].map((periodo) =>
+    ({ periodo, ventas: 100e9, beneficios: 4e9, acciones: 1e9 })) as any;
+  const c = consenso({ ...base, ventasActual: 450e9, ventasSiguiente: 470e9 }, t, 400e9, 16)!;
+  assert.deepEqual(c.anios, [2025, 2026, 2027]);
+  assert.equal(c.ventas.real, 400e9);
+  assert.equal(c.bpa.real, 16);
+  assert.equal(c.ventas.siguiente, 470e9);
+  // ADR con ventas en moneda local: se convierten.
+  const tw = consenso({ ...base, moneda: "TWD", porUsd: 33, ventasActual: 450e9 * 33, bpaActual: 20, bpaSiguiente: 24 }, t, 400e9, 16)!;
+  assert.ok(Math.abs(tw.ventas.actual! - 450e9) < 1);
+  assert.equal(tw.bpa.actual, 20);
+  assert.equal(consenso(null, t, null, null), null);
+});
+
+test("PEG: PER forward / crecimiento esperado del BPA", async () => {
+  const { peg } = await import("../src/estimaciones.ts");
+  const c = { anios: [2025, 2026, 2027], ventas: { real: null, actual: null, siguiente: null },
+    bpa: { real: 18, actual: 20, siguiente: 24 }, analistas: 10 } as any;
+  assert.ok(Math.abs(peg(20, c)! - 1) < 1e-9);        // crece 20 %, PER 20
+  assert.equal(peg(20, { ...c, bpa: { ...c.bpa, siguiente: 19 } }), null);
+  assert.equal(peg(null, c), null);
+});

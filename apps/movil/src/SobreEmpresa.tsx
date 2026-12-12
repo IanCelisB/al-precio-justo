@@ -49,13 +49,15 @@ function Barras({ valores, color, fondo, alto = 26 }: { valores: (number | null)
   );
 }
 
-export function SobreEmpresa({ s, tema, nombre, perfil, clave }: {
+export function SobreEmpresa({ s, tema, nombre, perfil, clave, industria }: {
   s: Estilos; tema: Tema; nombre: string; perfil: Perfil | null; clave: DatosClave | null;
+  /** Industria en español (la de la cabecera); la de la SEC viene en inglés y no se muestra. */
+  industria?: string | null;
 }) {
   const p = perfil ?? {};
   const ficha: [string, string | null | undefined][] = [
     ["Fundación", p.fundacion], ["Sede", p.sede],
-    ["Empleados", p.empleados ? num(p.empleados, 0) : null], ["Industria", p.industria],
+    ["Empleados", p.empleados ? num(p.empleados, 0) : null], ["Industria", industria],
     ["Bolsa", p.bolsas?.join(", ")],
   ];
   // Si la empresa informa por negocio y por producto, se elige por defecto el más detallado.

@@ -2,6 +2,9 @@
  * Gráfico interactivo con ejes: eje vertical con valores redondos a la izquierda, eje de
  * tiempo (o de periodos) abajo y, al pasar el ratón o el dedo, una línea vertical con la
  * fecha y el valor de cada serie en ese punto. Lo usan todos los gráficos de la ficha.
+ *
+ * Al final de cada línea, sin pasar el cursor, una etiqueta con su último valor (precio de hoy,
+ * valor estimado…), unida al último punto por una línea de cierre.
  */
 import { useMemo, useRef, useState } from "react";
 import { Platform, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
@@ -29,10 +32,25 @@ const CARACTER = 6.2;   // ancho aproximado de un carácter de las etiquetas (DM
 const ABAJO = 22;       // alto de las etiquetas del eje horizontal
 const ARRIBA = 8;
 const DERECHA = 10;
+const ETIQUETA_ALTO = 18;
+
+/** Posiciones verticales sin encimarse (ordenadas, empujando hacia abajo y luego hacia arriba). */
+export function separar(ys: number[], alto: number, min: number, max: number): number[] {
+  const orden = ys.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y);
+  const out = orden.map((o) => Math.min(Math.max(o.y, min), max));
+  for (let k = 1; k < out.length; k++) out[k] = Math.max(out[k], out[k - 1] + alto);
+  if (out.length && out[out.length - 1] > max) {
+    out[out.length - 1] = max;
+    for (let k = out.length - 2; k >= 0; k--) out[k] = Math.min(out[k], out[k + 1] - alto);
+  }
+  const res = new Array<number>(ys.length);
+  orden.forEach((o, k) => { res[o.i] = out[k]; });
+  return res;
+}
 
 export function Grafico({
   s, tema, xs, etiquetas, series, banda, formatoEje, formatoValor, alto = 220, tiempo = true, marcasX, techo,
-  desdeCero = false, puntos = false, descripcion,
+  desdeCero = false, puntos = false, descripcion, finales = true,
 }: {
   s: Estilos; tema: Tema;
   /** Fechas (ms) si `tiempo`; si no, 0, 1, 2… (un periodo por punto). */
@@ -52,6 +70,8 @@ export function Grafico({
   desdeCero?: boolean;
   puntos?: boolean;
   descripcion: string;
+  /** Etiqueta con el último valor de cada línea al final del gráfico (por defecto, sí). */
+  finales?: boolean;
 }) {
   const [ancho, setAncho] = useState(0);
   const [sel, setSel] = useState<number | null>(null);
@@ -69,7 +89,17 @@ export function Grafico({
     return { e, textos, ancho: Math.min(92, Math.max(32, Math.ceil(largo * CARACTER) + 8)) };
   }, [series, banda, techo, desdeCero, formatoEje]);
   const EJE_Y = eje.ancho;
-  const plotW = Math.max(10, ancho - EJE_Y - DERECHA);
+  // Último valor de cada línea visible: define el margen derecho para sus etiquetas.
+  const ultimos = useMemo(() => {
+    if (!finales) return [];
+    return series.filter((se) => !se.sinCursor).map((se) => {
+      let i = se.valores.length - 1;
+      while (i >= 0 && (se.valores[i] === null || !Number.isFinite(se.valores[i]!))) i--;
+      return i < 0 ? null : { se, i, v: se.valores[i]!, texto: formatoValor(se.valores[i]!) };
+    }).filter((u): u is NonNullable<typeof u> => !!u);
+  }, [series, finales, formatoValor]);
+  const derecha = ultimos.length ? Math.min(110, Math.max(...ultimos.map((u) => u.texto.length)) * CARACTER + 22) : DERECHA;
+  const plotW = Math.max(10, ancho - EJE_Y - derecha);
 
   const g = useMemo(() => {
     const e = eje.e;
@@ -214,6 +244,13 @@ export function Grafico({
               <Circle key={`${se.id}-${i}`} cx={g.X(i)} cy={g.Y(v)} r={i === n - 1 ? 4.5 : 3} fill={i === n - 1 ? se.color : tema.card}
                 stroke={se.color} strokeWidth={2} />
             )))}
+            {ultimos.map((u) => (
+              <Line key={`c${u.se.id}`} x1={g.X(u.i)} x2={EJE_Y + plotW + 4} y1={g.Y(u.v)} y2={g.Y(u.v)}
+                stroke={u.se.color} strokeWidth={1} strokeDasharray="2 3" opacity={0.9} />
+            ))}
+            {ultimos.map((u) => (
+              <Circle key={`u${u.se.id}`} cx={g.X(u.i)} cy={g.Y(u.v)} r={3.5} fill={u.se.color} stroke={tema.card} strokeWidth={1.5} />
+            ))}
             {sel !== null && (
               <>
                 <Line x1={g.X(sel)} x2={g.X(sel)} y1={ARRIBA} y2={ARRIBA + plotH} stroke={tema.fg} strokeWidth={1} opacity={0.5} />
@@ -235,6 +272,15 @@ export function Grafico({
               {m.texto}
             </Text>
           ))}
+          {(() => {
+            const ys = separar(ultimos.map((u) => g.Y(u.v) - ETIQUETA_ALTO / 2), ETIQUETA_ALTO + 2, 0, ARRIBA + plotH - ETIQUETA_ALTO);
+            return ultimos.map((u, k) => (
+              <View key={`e${u.se.id}`} pointerEvents="none" style={{ position: "absolute", left: EJE_Y + plotW + 4, top: ys[k],
+                height: ETIQUETA_ALTO, paddingHorizontal: 5, borderRadius: 5, backgroundColor: u.se.color, justifyContent: "center" }}>
+                <Text numberOfLines={1} style={[s.mono, { fontSize: 10.5, lineHeight: 14, color: tema.card }]}>{u.texto}</Text>
+              </View>
+            ));
+          })()}
           {tooltip}
         </>
       )}

@@ -31,6 +31,10 @@ const CAMPOS: Record<string, keyof Trimestre> = {
   stock_comp: "compAcciones",
   debt: "deuda",
   cash: "caja",
+  gross_profit: "bruto",
+  operating_income: "operativo",
+  ebitda: "ebitda",
+  equity: "patrimonio",
 };
 
 export class Datos {
@@ -162,7 +166,7 @@ export class Datos {
     const r = this.db.prepare(
       `SELECT bpa_actual AS bpaActual, fin_actual AS finActual, bpa_siguiente AS bpaSiguiente, fin_siguiente AS finSiguiente,
               analistas, proximos_resultados AS proximosResultados, fecha_estimada AS fechaEstimada, industria, moneda,
-              por_usd AS porUsd
+              por_usd AS porUsd, ventas_actual AS ventasActual, ventas_siguiente AS ventasSiguiente
        FROM estimaciones WHERE ticker = ?`).get(ticker) as any;
     return r ? { ...r, fechaEstimada: !!r.fechaEstimada } : null;
   }

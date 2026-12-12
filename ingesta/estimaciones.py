@@ -40,7 +40,9 @@ CREATE TABLE IF NOT EXISTS estimaciones (
     fecha_estimada    INTEGER,  -- 1 si Yahoo marca esa fecha como estimada
     industria         TEXT,     -- en inglés, tal como la publica Yahoo
     moneda            TEXT,     -- moneda de los reportes (financialCurrency)
-    por_usd           REAL      -- unidades de esa moneda por 1 USD (último mes); NULL si es USD
+    por_usd           REAL,     -- unidades de esa moneda por 1 USD (último mes); NULL si es USD
+    ventas_actual     REAL,     -- ventas esperadas del año fiscal en curso
+    ventas_siguiente  REAL      -- y del siguiente (misma moneda que el BPA)
 );
 """
 
@@ -60,6 +62,7 @@ def leer(y: Yahoo, ticker: str) -> dict | None:
     por_periodo = {t.get("period"): t for t in (r.get("earningsTrend") or {}).get("trend", [])}
     actual, siguiente = por_periodo.get("0y") or {}, por_periodo.get("+1y") or {}
     eps = lambda t: _raw((t.get("earningsEstimate") or {}).get("avg"))
+    ventas = lambda t: _raw((t.get("revenueEstimate") or {}).get("avg"))
     fechas = ((r.get("calendarEvents") or {}).get("earnings") or {})
     proxima = [_raw(f) for f in fechas.get("earningsDate") or [] if _raw(f)]
     dia = lambda ts: datetime.fromtimestamp(ts, timezone.utc).date().isoformat()
@@ -71,16 +74,18 @@ def leer(y: Yahoo, ticker: str) -> dict | None:
         "fecha_estimada": 1 if fechas.get("isEarningsDateEstimate") else 0,
         "industria": (r.get("assetProfile") or {}).get("industry"),
         "moneda": (r.get("financialData") or {}).get("financialCurrency"),
+        "ventas_actual": ventas(actual), "ventas_siguiente": ventas(siguiente),
     }
 
 
 def guardar(con: sqlite3.Connection, ticker: str, e: dict) -> None:
     with con:
         con.execute(
-            "INSERT OR REPLACE INTO estimaciones VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT OR REPLACE INTO estimaciones VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (ticker, datetime.now(timezone.utc).isoformat(timespec="seconds"), e["bpa_actual"], e["fin_actual"],
              e["bpa_siguiente"], e["fin_siguiente"], e["analistas"], e["proximos_resultados"],
-             e["fecha_estimada"], e["industria"], e["moneda"], e.get("por_usd")))
+             e["fecha_estimada"], e["industria"], e["moneda"], e.get("por_usd"),
+             e["ventas_actual"], e["ventas_siguiente"]))
 
 
 def pendientes(con: sqlite3.Connection, tickers: list[str]) -> list[str]:

@@ -48,7 +48,8 @@ import { resolve } from "node:path";
 import { estado, valorar, type Estado, type Trimestre, type Valoracion } from "@ancla/valoracion";
 import { analizar, type Analisis, type Tipo } from "@ancla/valoracion/recomendaciones";
 import { porId } from "@ancla/valoracion/metricas";
-import { perForward } from "@ancla/valoracion/estimaciones";
+import { consenso, perForward } from "@ancla/valoracion/estimaciones";
+import { industriaEs } from "@ancla/valoracion/industrias";
 import { datosClave } from "@ancla/valoracion/perfil";
 import { destacadas, filas, FILTROS, type FiltroPortada } from "@ancla/valoracion/portada";
 import { sectorDe } from "@ancla/valoracion/sectores";
@@ -392,6 +393,8 @@ app.get<{ Params: { ticker: string } }>("/empresas/:ticker", async (req, rep) =>
     adelante: perForward(estimacion, resumen.precio, bpaReal),
     proximosResultados: estimacion?.proximosResultados && estimacion.proximosResultados >= new Date().toISOString().slice(0, 10)
       ? { fecha: estimacion.proximosResultados, estimada: estimacion.fechaEstimada } : null,
+    industria: industriaEs(estimacion?.industria),
+    consenso: consenso(estimacion, trimestres, porId("ventas")!.valor({ trimestres, precio: resumen.precio }), bpaReal),
   };
 });
 

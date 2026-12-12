@@ -6,7 +6,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .metricas import PUBLIC_METRICS, Quarter, calendar_quarter
+from .metricas import PUBLIC_METRICS, VERSION_LECTURA, Quarter, calendar_quarter
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS companies (
@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS quality_issues (
     ticker      TEXT NOT NULL,
     message     TEXT NOT NULL,
     found_at    TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS lectura (
+    ticker      TEXT PRIMARY KEY,
+    version     INTEGER NOT NULL   -- metricas.VERSION_LECTURA con que se leyeron sus reportes
 );
 """
 
@@ -70,6 +74,13 @@ def save_company(con: sqlite3.Connection, company: dict, quarters: list[Quarter]
         con.executemany("INSERT INTO fundamentals_q VALUES (?,?,?,?,?,?,?,?)", rows)
         con.execute("DELETE FROM quality_issues WHERE ticker=?", (t,))
         con.executemany("INSERT INTO quality_issues VALUES (?,?,?)", [(t, m, now()) for m in issues])
+        con.execute("INSERT OR REPLACE INTO lectura VALUES (?,?)", (t, VERSION_LECTURA))
+
+
+def leidas_antes(con: sqlite3.Connection, version: int = VERSION_LECTURA) -> set[str]:
+    """Empresas con trimestres guardados por una lectura anterior a `version` (o sin registro)."""
+    al_dia = {t for (t,) in con.execute("SELECT ticker FROM lectura WHERE version >= ?", (version,))}
+    return {t for (t,) in con.execute("SELECT ticker FROM companies")} - al_dia
 
 
 def export_json(company: dict, quarters: list[Quarter], issues: list[str], out_dir: Path) -> Path:

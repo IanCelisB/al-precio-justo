@@ -7,11 +7,14 @@ import { diferencia, ETIQUETA } from "@ancla/valoracion";
 import { divisaActual } from "@ancla/valoracion/formato";
 import { textoEje } from "@ancla/valoracion/ejes";
 import { caidaDesdeMaximo } from "@ancla/valoracion/ficha";
+import { peg } from "@ancla/valoracion/estimaciones";
 import { fuentes } from "./tema";
 import { dinero, fechaCorta, nombreCorto, porcentaje, porcentajeConSigno } from "@ancla/valoracion/formato";
 import {
-  ADICIONALES, CLAVE_GUARDADO, CLAVE_PERIODO, EXTRA_POR_DEFECTO, PERIODO_POR_DEFECTO, PERIODOS_METRICAS, PRINCIPALES,
+  ADICIONALES, CLAVE_GUARDADO, CLAVE_ORDEN, CLAVE_PERIODO, CLAVE_VISTA, comparables, EXTRA_POR_DEFECTO, mover, ordenar,
+  PERIODO_POR_DEFECTO, PERIODOS_METRICAS, PRINCIPALES, VISTA_POR_DEFECTO,
   mostrar, porId, serieMetrica, type Contexto, type Formato, type Metrica, type PeriodoMetricas, type PuntoMetrica,
+  type VistaMetricas,
 } from "@ancla/valoracion/metricas";
 import { colorSector, sectorDe } from "@ancla/valoracion/sectores";
 import { TIPOS } from "@ancla/valoracion/recomendaciones";
@@ -82,9 +85,27 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
   }, []);
   const elegirPeriodo = (a: PeriodoMetricas) => { setAnios(a); AsyncStorage.setItem(CLAVE_PERIODO, String(a)).catch(() => {}); };
 
+  const [vista, setVista] = useState<VistaMetricas>(VISTA_POR_DEFECTO);
+  const [orden, setOrden] = useState<string[]>([]);
+  const [ordenando, setOrdenando] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem(CLAVE_VISTA).then((g) => { if (g === "anual" || g === "trimestral") setVista(g); }).catch(() => {});
+    AsyncStorage.getItem(CLAVE_ORDEN).then((g) => {
+      const ids = g ? JSON.parse(g) : null;
+      if (Array.isArray(ids)) setOrden(ids.filter((id: unknown) => typeof id === "string"));
+    }).catch(() => {});
+  }, []);
+  const elegirVista = (v: VistaMetricas) => { setVista(v); AsyncStorage.setItem(CLAVE_VISTA, v).catch(() => {}); };
+  const visibles = ordenar([...PRINCIPALES.map((m) => m.id), ...extra], orden);
+  const moverMetrica = (id: string, paso: -1 | 1) => {
+    const nuevo = mover(visibles, id, paso);
+    setOrden(nuevo);
+    AsyncStorage.setItem(CLAVE_ORDEN, JSON.stringify(nuevo)).catch(() => {});
+  };
+
   const sec = sectorDe(f?.sector);
   const ctx: Contexto | null = f ? { trimestres: f.trimestres, precio: f.precio } : null;
-  const serieDe = (m: Metrica) => serieMetrica(m, f!.trimestres, anios, { precios: f!.precios, precio: f!.precio });
+  const serieDe = (m: Metrica) => serieMetrica(m, f!.trimestres, anios, { precios: f!.precios, precio: f!.precio, vista });
   const ultimo = f?.trimestres.at(-1);
   const caida = f ? caidaDesdeMaximo(f.precios, f.precio) : null;
 
@@ -117,8 +138,14 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
                   {nombreCorto(f.nombre)}{" "}
                   <Text style={{ fontFamily: fuentes.headMedio, fontSize: 30, color: tema.muted, letterSpacing: -0.6 }}>({f.ticker})</Text>
                 </Text>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
-                  {[[sec.nombre, false], ...(f.indice ? [[f.indice, false]] : []),
+                <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 2, marginTop: 4 }}>
+                  <Text style={[s.ui, s.muted, { fontSize: 13 }]}>Sector <Text style={[s.uiB, { color: tema.fg }]}>{sec.nombre}</Text></Text>
+                  {f.industria && (
+                    <Text style={[s.ui, s.muted, { fontSize: 13 }]}>Industria <Text style={[s.uiB, { color: tema.fg }]}>{f.industria}</Text></Text>
+                  )}
+                </View>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                  {[...(f.indice ? [[f.indice, false]] : []),
                     ...(f.analisis.sugerida ? [["Idea prudente", true]] : [])].map(([t, cy]) => (
                     <View key={t as string} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1,
                       borderColor: cy ? tema.accent : tema.line, backgroundColor: tema.card }}>
@@ -176,6 +203,25 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
                     </View>
                   ))}
                 </View>
+                {f.proximosResultados && (() => {
+                  const dias = Math.round((Date.parse(`${f.proximosResultados.fecha}T12:00:00Z`) - Date.now()) / 86_400_000);
+                  return (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10, borderRadius: 16, padding: 12,
+                      backgroundColor: tema.card, borderWidth: 1, borderColor: tema.line }}>
+                      <Text style={{ fontSize: 18 }} accessibilityElementsHidden importantForAccessibility="no">📅</Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[s.ui, s.muted, { fontSize: 12 }]}>Próxima presentación de resultados</Text>
+                        <Text style={[s.uiB, { fontSize: 15 }]}>
+                          {fechaCorta(f.proximosResultados.fecha)}
+                          <Text style={[s.ui, s.muted, { fontSize: 13 }]}>
+                            {dias <= 0 ? " · hoy" : dias === 1 ? " · mañana" : ` · en ${dias} días`}
+                            {f.proximosResultados.estimada ? " (fecha estimada)" : ""}
+                          </Text>
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })()}
                 {!f.valor && <Text style={[s.ui, s.muted, { fontSize: 13.5, marginTop: 8 }]}>{f.sinModelo ?? "Todavía no podemos estimar su valor."}</Text>}
                 {sesion.yo && (
                   <Pressable onPress={() => setListas(true)} accessibilityRole="button"
@@ -221,14 +267,10 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
               </>
             )}
 
-            <SobreEmpresa s={s} tema={tema} nombre={nombreCorto(f.nombre)} perfil={f.perfil} clave={f.clave} />
+            <SobreEmpresa s={s} tema={tema} nombre={nombreCorto(f.nombre)} perfil={f.perfil} clave={f.clave} industria={f.industria} />
 
-            <PanelSimular s={s} tema={tema} ticker={f.ticker} nombre={nombreCorto(f.nombre)} precio={f.precio} />
-            <MaquinaTiempo s={s} tema={tema} ticker={f.ticker} nombre={nombreCorto(f.nombre)} />
-
-            <Cabecera s={s} titulo="Las 7 métricas clave" extra="últimos 12 meses" />
+            <Cabecera s={s} titulo="Métricas clave" extra="últimos 12 meses" />
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-              <Text style={[s.ui, s.muted, { fontSize: 12.5, marginRight: 2 }]}>Gráficos de</Text>
               {PERIODOS_METRICAS.filter((a) => a <= 2 || a <= Math.ceil(f.trimestres.length / 4)).map((a) => {
                 const on = anios === a;
                 return (
@@ -238,17 +280,36 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
                   </Pressable>
                 );
               })}
+              <View style={{ width: 1, height: 20, backgroundColor: tema.line, marginHorizontal: 4 }} />
+              {(["anual", "trimestral"] as const).map((v) => {
+                const on = vista === v;
+                return (
+                  <Pressable key={v} onPress={() => elegirVista(v)} accessibilityRole="button" accessibilityState={{ selected: on }}
+                    style={[s.chip, on && s.chipOn, { paddingHorizontal: 10, paddingVertical: 5 }]}>
+                    <Text style={[s.uiB, { fontSize: 12.5, color: on ? tema.onAcc : tema.fg }]}>{v === "anual" ? "Anual" : "Trimestral"}</Text>
+                  </Pressable>
+                );
+              })}
+              <Pressable onPress={() => setOrdenando(!ordenando)} accessibilityRole="button" accessibilityState={{ selected: ordenando }}
+                style={({ pressed }) => [{ marginLeft: "auto", paddingVertical: 5 }, pressed && { opacity: 0.6 }]}>
+                <Text style={[s.uiB, { fontSize: 13, color: tema.link }]}>{ordenando ? "Listo" : "↕ Ordenar"}</Text>
+              </Pressable>
             </View>
-            {PRINCIPALES.map((m) => <TarjetaMetrica key={m.id} m={m} ctx={ctx} s={s} tema={tema} serieDe={serieDe} anios={anios} />)}
-
-            <Cabecera s={s} titulo="Tus métricas" extra={extra.length ? extra.length === 1 ? "1 añadida" : `${extra.length} añadidas` : "elige las que quieras"} />
-            {extra.map((id) => porId(id)).filter((m): m is Metrica => !!m).map((m) => (
-              <TarjetaMetrica key={m.id} m={m} ctx={ctx} s={s} tema={tema} serieDe={serieDe} anios={anios} onQuitar={() => alternar(m.id)} />
+            {ordenando && (
+              <Text style={[s.ui, s.muted, { fontSize: 12.5 }]}>Sube o baja cada métrica. El orden queda guardado en este dispositivo.</Text>
+            )}
+            {visibles.map((id) => porId(id)).filter((m): m is Metrica => !!m).map((m, i, todas) => (
+              <TarjetaMetrica key={m.id} m={m} ctx={ctx} s={s} tema={tema} serieDe={serieDe} anios={anios}
+                onQuitar={extra.includes(m.id) ? () => alternar(m.id) : undefined}
+                orden={ordenando ? { subir: i > 0 ? () => moverMetrica(m.id, -1) : undefined,
+                  bajar: i < todas.length - 1 ? () => moverMetrica(m.id, 1) : undefined } : undefined} />
             ))}
             <Pressable style={({ pressed }) => [s.agregar, pressed && { opacity: 0.7 }]} onPress={() => setSelector(true)}
               accessibilityRole="button">
               <Text style={[s.uiB, { color: tema.link, fontSize: 15 }]}>+ Agregar métricas</Text>
             </Pressable>
+
+            {f.consenso && <BloqueConsenso c={f.consenso} perForward={f.adelante?.per ?? null} s={s} tema={tema} />}
 
             {ultimo && (
               <Text style={[s.ui, s.muted, { fontSize: 11 }]}>Último trimestre reportado: cierre del {fechaCorta(ultimo.periodo)}.</Text>
@@ -259,6 +320,9 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
                 {porcentaje(f.valoracion.supuestos.descuento)} · recompra neta {porcentaje(f.valoracion.supuestos.recompraNeta)}.
               </Text>
             )}
+
+            <PanelSimular s={s} tema={tema} ticker={f.ticker} nombre={nombreCorto(f.nombre)} precio={f.precio} />
+            <MaquinaTiempo s={s} tema={tema} ticker={f.ticker} nombre={nombreCorto(f.nombre)} />
           </>
         )}
       </ScrollView>
@@ -316,19 +380,37 @@ function Cabecera({ s, titulo, extra }: { s: Estilos; titulo: string; extra: str
   );
 }
 
-function TarjetaMetrica({ m, ctx, s, tema, serieDe, anios, onQuitar }: {
+function TarjetaMetrica({ m, ctx, s, tema, serieDe, anios, onQuitar, orden }: {
   m: Metrica; ctx: Contexto; s: Estilos; tema: Tema; serieDe: (m: Metrica) => ReturnType<typeof serieMetrica>;
   anios: PeriodoMetricas; onQuitar?: () => void;
+  /** Modo ordenar: botones para subir y bajar la tarjeta. */
+  orden?: { subir?: () => void; bajar?: () => void };
 }) {
   const valor = m.valor(ctx);
   const s0 = serieDe(m);
   const puntos = s0.puntos.some((p) => p.valor !== null) ? s0.puntos : [];
   const cambio = s0.cambio;
+  const [comparar, setComparar] = useState<Metrica | null>(null);
+  const [eligiendo, setEligiendo] = useState(false);
+  const otra = comparar ? serieDe(comparar).puntos : null;
+  const flecha = (texto: string, accion: (() => void) | undefined, etiqueta: string) => (
+    <Pressable onPress={accion} disabled={!accion} accessibilityRole="button" accessibilityLabel={etiqueta}
+      style={({ pressed }) => [{ width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: tema.line,
+        alignItems: "center", justifyContent: "center", opacity: accion ? 1 : 0.3 }, pressed && { opacity: 0.6 }]}>
+      <Text style={[s.uiB, { fontSize: 15, color: tema.fg }]}>{texto}</Text>
+    </Pressable>
+  );
   return (
     <View style={s.metrica}>
       <View style={[s.fila, { alignItems: "center" }]}>
         <Text style={[s.ui, s.muted, { fontSize: 13 }]}>{m.nombre}</Text>
-        {onQuitar && (
+        {orden && (
+          <View style={{ flexDirection: "row", gap: 6 }}>
+            {flecha("↑", orden.subir, `Subir ${m.nombre}`)}
+            {flecha("↓", orden.bajar, `Bajar ${m.nombre}`)}
+          </View>
+        )}
+        {!orden && onQuitar && (
           <Pressable style={s.quitar} onPress={onQuitar} accessibilityRole="button" accessibilityLabel={`Quitar ${m.nombre}`}>
             <Text style={[s.uiB, s.muted, { fontSize: 15 }]}>×</Text>
           </Pressable>
@@ -343,7 +425,39 @@ function TarjetaMetrica({ m, ctx, s, tema, serieDe, anios, onQuitar }: {
           {porcentajeConSigno(cambio, Math.abs(cambio) >= 1 ? 0 : 1)} en {anios} {anios === 1 ? "año" : "años"}
         </Text>
       )}
-      {puntos.length > 1 && <Linea puntos={puntos} m={m} s={s} tema={tema} anual={s0.modo === "anual"} />}
+      {puntos.length > 1 && <Linea puntos={puntos} m={m} s={s} tema={tema} anual={s0.modo === "anual"}
+        otra={comparar && otra ? { m: comparar, puntos: otra } : undefined} />}
+      {puntos.length > 1 && !orden && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+          {comparar ? (
+            <>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: tema.link }} />
+                <Text style={[s.ui, s.muted, { fontSize: 12 }]}>{m.nombre}</Text>
+                <View style={{ width: 14, height: 0, borderTopWidth: 2, borderStyle: "dashed", borderColor: tema.fg, marginLeft: 6 }} />
+                <Text style={[s.ui, s.muted, { fontSize: 12 }]}>{comparar.nombre}</Text>
+              </View>
+              <Pressable onPress={() => setComparar(null)} accessibilityRole="button" style={{ marginLeft: "auto" }}>
+                <Text style={[s.uiB, { fontSize: 12.5, color: tema.link }]}>Quitar comparación</Text>
+              </Pressable>
+            </>
+          ) : (
+            <Pressable onPress={() => setEligiendo(!eligiendo)} accessibilityRole="button" accessibilityState={{ expanded: eligiendo }}>
+              <Text style={[s.uiB, { fontSize: 12.5, color: tema.link }]}>{eligiendo ? "Cerrar" : "+ Comparar con…"}</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+      {eligiendo && !comparar && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          {comparables(m).map((o) => (
+            <Pressable key={o.id} onPress={() => { setComparar(o); setEligiendo(false); }} accessibilityRole="button"
+              style={[s.chip, { paddingHorizontal: 10, paddingVertical: 5 }]}>
+              <Text style={[s.ui, { fontSize: 12.5, color: tema.fg }]}>{o.nombre}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
     </View>
   );
 }
@@ -360,17 +474,83 @@ function ejeMetrica(f: Formato) {
 }
 
 /** Gráfico de la métrica por trimestre o por año, con ejes y cursor. */
-function Linea({ puntos, m, s, tema, anual }: {
+function Linea({ puntos, m, s, tema, anual, otra }: {
   puntos: PuntoMetrica[]; m: Metrica; s: Estilos; tema: Tema; anual: boolean;
+  /** Segunda métrica superpuesta (misma unidad), con los mismos periodos. */
+  otra?: { m: Metrica; puntos: PuntoMetrica[] };
 }) {
   return (
     <View style={{ marginTop: 10 }}>
       <Grafico s={s} tema={tema} tiempo={false} alto={170} puntos xs={puntos.map((_, i) => i)} etiquetas={puntos.map((p) => p.etiqueta)}
         marcasX={puntos.map((p, i) => ({ i, texto: p.visible ? p.etiqueta : "" })).filter((x) => x.texto)}
-        series={[{ id: m.id, nombre: m.nombre, color: tema.link, valores: puntos.map((p) => p.valor), area: true }]}
-        desdeCero={puntos.some((p) => (p.valor ?? 0) < 0)}
+        series={[{ id: m.id, nombre: m.nombre, color: tema.link, valores: puntos.map((p) => p.valor), area: !otra },
+          ...(otra ? [{ id: otra.m.id, nombre: otra.m.nombre, color: tema.fg, punteada: true, valores: otra.puntos.map((p) => p.valor) }] : [])]}
+        desdeCero={[...puntos, ...(otra?.puntos ?? [])].some((p) => (p.valor ?? 0) < 0)}
         formatoEje={ejeMetrica(m.formato)} formatoValor={(v) => mostrar(v, m.formato)}
         descripcion={`${m.nombre} por ${anual ? "año" : "trimestre"}`} />
+    </View>
+  );
+}
+
+/** «Lo que esperan los analistas»: último año real frente a este y el próximo (estimados). */
+function BloqueConsenso({ c, perForward, s, tema }: {
+  c: NonNullable<Ficha["consenso"]>; perForward: number | null; s: Estilos; tema: Tema;
+}) {
+  const p = peg(perForward, c);
+  const filas: [string, Formato, typeof c.ventas][] = [["Ventas", "dinero", c.ventas], ["Beneficio por acción", "dineroAccion", c.bpa]];
+  const crec = (a: number | null, b: number | null) => (a !== null && b !== null && a > 0 ? b / a - 1 : null);
+  const celda = (v: number | null, f: Formato, previo: number | null, estimado: boolean) => {
+    const g = crec(previo, v);
+    return (
+      <View style={{ flex: 1, alignItems: "flex-end" }}>
+        <Text style={[s.mono, { fontSize: 13.5, color: estimado ? tema.fg : tema.muted, fontStyle: estimado ? "italic" : "normal" }]}>
+          {mostrar(v, f)}
+        </Text>
+        {g !== null && (
+          <Text style={[s.ui, { fontSize: 11.5, color: g >= 0 ? tema.good : tema.down }]}>{porcentajeConSigno(g, 1)}</Text>
+        )}
+      </View>
+    );
+  };
+  return (
+    <View style={[s.metrica, { gap: 10 }]}>
+      <View>
+        <Text style={[s.hd, { fontSize: 16 }]}>Lo que esperan los analistas</Text>
+        <Text style={[s.ui, s.muted, { fontSize: 12.5 }]}>
+          Último año fiscal reportado frente a la estimación promedio{c.analistas ? ` de ${c.analistas} analistas` : ""} para este año y el próximo.
+        </Text>
+      </View>
+      <View style={{ flexDirection: "row" }}>
+        <View style={{ flex: 1.4 }} />
+        {[`${c.anios[0]} real`, `${c.anios[1]} est.`, `${c.anios[2]} est.`].map((t) => (
+          <Text key={t} style={[s.uiB, s.muted, { flex: 1, fontSize: 12, textAlign: "right" }]}>{t}</Text>
+        ))}
+      </View>
+      {filas.map(([nombre, formato, fila]) => (
+        <View key={nombre} style={{ flexDirection: "row", alignItems: "flex-start", borderTopWidth: 1, borderColor: tema.line, paddingTop: 8 }}>
+          <Text style={[s.uiB, { flex: 1.4, fontSize: 13.5 }]}>{nombre}</Text>
+          {celda(fila.real, formato, null, false)}
+          {/* El BPA real es contable y el estimado suele ser ajustado: no se calcula variación entre ellos. */}
+          {celda(fila.actual, formato, formato === "dineroAccion" ? null : fila.real, true)}
+          {celda(fila.siguiente, formato, fila.actual, true)}
+        </View>
+      ))}
+      {p !== null && (
+        <View style={{ borderTopWidth: 1, borderColor: tema.line, paddingTop: 8, gap: 2 }}>
+          <View style={[s.fila, { alignItems: "baseline" }]}>
+            <Text style={[s.uiB, { fontSize: 13.5 }]}>PEG</Text>
+            <Text style={[s.mono, { fontSize: 13.5 }]}>{mostrar(p, "veces").replace("x", "")}</Text>
+          </View>
+          <Text style={[s.ui, s.muted, { fontSize: 12 }]}>
+            PER forward dividido por el crecimiento esperado del beneficio por acción. Cerca de 1: el precio va en línea con
+            el crecimiento; muy por encima, se paga caro ese crecimiento.
+          </Text>
+        </View>
+      )}
+      <Text style={[s.ui, s.muted, { fontSize: 11 }]}>
+        Las estimaciones (en cursiva) son el promedio de los analistas y suelen usar el beneficio ajustado, que puede diferir
+        del contable. Fuente: consenso de Yahoo Finance.
+      </Text>
     </View>
   );
 }

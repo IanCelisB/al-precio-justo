@@ -18,6 +18,11 @@ import math
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+# Versión de la lectura de los reportes: sube cuando se leen cifras nuevas (la 2 agregó beneficio
+# bruto, resultado operativo, depreciación y patrimonio). La carga diaria relee de a poco las
+# empresas leídas con una versión anterior.
+VERSION_LECTURA = 2
+
 FORMS = {"10-Q", "10-K", "10-Q/A", "10-K/A", "10-KT", "10-KT/A"}
 # Extranjeras: informe anual 20-F (o 40-F, canadienses) y, a veces, cifras intermedias en 6-K.
 FORMS_EXTRANJERAS = {"20-F", "20-F/A", "40-F", "40-F/A", "6-K", "6-K/A"}
@@ -65,6 +70,11 @@ FLOW_TAGS: dict[str, list[str]] = {
         "PaymentsOfDividends",
         "PaymentsOfOrdinaryDividends",
     ],
+    # Para márgenes y EV/EBITDA.
+    "gross_profit": ["GrossProfit"],
+    "operating_income": ["OperatingIncomeLoss"],
+    "depreciation": ["DepreciationDepletionAndAmortization", "DepreciationAndAmortization",
+                     "DepreciationAmortizationAndAccretionNet", "Depreciation"],
 }
 
 # Métricas de balance (foto al cierre del trimestre).
@@ -78,6 +88,7 @@ INSTANT_TAGS: dict[str, list[str]] = {
     "short_investments": ["MarketableSecuritiesCurrent", "ShortTermInvestments",
                           "AvailableForSaleSecuritiesDebtSecuritiesCurrent"],
     "shares_outstanding": ["CommonStockSharesOutstanding"],
+    "equity": ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
 }
 
 # Promedios del trimestre (no se pueden restar acumulados): solo cifras de 3 meses.
@@ -98,6 +109,10 @@ IFRS_FLOW_TAGS: dict[str, list[str]] = {
     "buybacks": ["PaymentsToAcquireOrRedeemEntitysShares", "PurchaseOfTreasuryShares"],
     "dividends": ["DividendsPaidClassifiedAsFinancingActivities", "DividendsPaid",
                   "DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities"],
+    "gross_profit": ["GrossProfit"],
+    "operating_income": ["ProfitLossFromOperatingActivities"],
+    "depreciation": ["DepreciationAndAmortisationExpense", "AdjustmentsForDepreciationAndAmortisationExpense",
+                     "DepreciationAmortisationAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss"],
 }
 IFRS_INSTANT_TAGS: dict[str, list[str]] = {
     "debt_total_lt": ["Borrowings"],
@@ -107,6 +122,7 @@ IFRS_INSTANT_TAGS: dict[str, list[str]] = {
     "cash": ["CashAndCashEquivalents"],
     "short_investments": ["CurrentInvestments"],
     "shares_outstanding": ["NumberOfSharesOutstanding"],
+    "equity": ["EquityAttributableToOwnersOfParent", "Equity"],
 }
 IFRS_AVERAGE_TAGS: dict[str, list[str]] = {
     "diluted_shares": ["AdjustedWeightedAverageShares", "WeightedAverageShares"],
@@ -449,6 +465,12 @@ def _derive(q: Quarter) -> None:
         q.metrics["debt"] = Value(debt, tag, True)
         cash = sum(m[k].value for k in ("cash", "short_investments") if k in m)
         q.metrics["net_debt"] = Value(debt - cash, "debt - cash", True)
+
+    # Beneficio bruto: solo el que la empresa informa. Calcularlo con el costo de ventas falla en
+    # aseguradoras y bancos (UnitedHealth daría 88 %): ahí no aplica y queda sin dato.
+    if "operating_income" in m and "depreciation" in m:
+        q.metrics["ebitda"] = Value(m["operating_income"].value + m["depreciation"].value,
+                                    "operating_income + depreciation", True)
 
     if "buybacks" in m or "stock_issuance" in m:
         bought = m["buybacks"].value if "buybacks" in m else 0.0
