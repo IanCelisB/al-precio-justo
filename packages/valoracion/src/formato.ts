@@ -6,16 +6,11 @@
 
 export interface Divisa { codigo: string; simbolo: string; decimales: number; porUsd: number }
 
+/** Divisas que se pueden elegir, en el orden de Configuración (pesos chilenos por defecto). */
 export const DIVISAS: Record<string, { nombre: string; simbolo: string; decimales: number }> = {
-  USD: { nombre: "Dólar estadounidense", simbolo: "$", decimales: 2 },
   CLP: { nombre: "Peso chileno", simbolo: "CLP$", decimales: 0 },
+  USD: { nombre: "Dólar estadounidense", simbolo: "$", decimales: 2 },
   EUR: { nombre: "Euro", simbolo: "€", decimales: 2 },
-  MXN: { nombre: "Peso mexicano", simbolo: "MX$", decimales: 2 },
-  BRL: { nombre: "Real brasileño", simbolo: "R$", decimales: 2 },
-  GBP: { nombre: "Libra esterlina", simbolo: "£", decimales: 2 },
-  CAD: { nombre: "Dólar canadiense", simbolo: "CA$", decimales: 2 },
-  CHF: { nombre: "Franco suizo", simbolo: "CHF ", decimales: 2 },
-  JPY: { nombre: "Yen japonés", simbolo: "¥", decimales: 0 },
 };
 
 export const USD: Divisa = { codigo: "USD", simbolo: "$", decimales: 2, porUsd: 1 };

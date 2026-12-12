@@ -55,7 +55,7 @@ export function FormularioPreferencias({ inicial, detalle }: {
 
       <section className="config-caja">
         <b>Divisa</b>
-        <p className="nota">Precios, valores y métricas se muestran en esta moneda. El simulador sigue en USD.</p>
+        <p className="nota">Precios, valores y métricas se muestran en esta moneda (por defecto, pesos chilenos). Las tasas se actualizan cada día hábil. El simulador sigue en USD.</p>
         <div className="config-lista" role="radiogroup" aria-label="Divisa">
           {Object.entries(DIVISAS).map(([codigo, info]) => {
             const d = tasas.get(codigo);
