@@ -1,4 +1,5 @@
 /** Lectura de la base que llena la ingesta (Python). Solo lectura. */
+import type { Estimacion } from "@ancla/valoracion/estimaciones";
 import { DatabaseSync } from "node:sqlite";
 import type { Trimestre } from "@ancla/valoracion";
 
@@ -30,6 +31,10 @@ const CAMPOS: Record<string, keyof Trimestre> = {
   stock_comp: "compAcciones",
   debt: "deuda",
   cash: "caja",
+  gross_profit: "bruto",
+  operating_income: "operativo",
+  ebitda: "ebitda",
+  equity: "patrimonio",
 };
 
 export class Datos {
@@ -153,6 +158,17 @@ export class Datos {
     if (!r) return null;
     const { descripcion: _, ...perfil } = JSON.parse(r.datos);  // bases antiguas: ya no se muestra
     return perfil;
+  }
+
+  /** Consenso de analistas guardado por `ingesta.estimaciones` (null si no hay). */
+  estimacion(ticker: string): Estimacion | null {
+    if (!this.hay("estimaciones")) return null;
+    const r = this.db.prepare(
+      `SELECT bpa_actual AS bpaActual, fin_actual AS finActual, bpa_siguiente AS bpaSiguiente, fin_siguiente AS finSiguiente,
+              analistas, proximos_resultados AS proximosResultados, fecha_estimada AS fechaEstimada, industria, moneda,
+              por_usd AS porUsd, ventas_actual AS ventasActual, ventas_siguiente AS ventasSiguiente
+       FROM estimaciones WHERE ticker = ?`).get(ticker) as any;
+    return r ? { ...r, fechaEstimada: !!r.fechaEstimada } : null;
   }
 
   /** Última tasa de cada divisa (unidades por 1 USD), con su fecha y fuente. */

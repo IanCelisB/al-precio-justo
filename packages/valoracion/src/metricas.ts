@@ -47,6 +47,15 @@ const capitalizacion = (c: Contexto) => {
   const a = acciones(c);
   return c.precio && a ? c.precio * a : null;
 };
+/** Valor de empresa: capitalización + deuda neta (lo que costaría comprarla entera). */
+const valorEmpresa = (c: Contexto) => {
+  const cap = capitalizacion(c);
+  const dn = ultimo(c.trimestres, "deudaNeta");
+  return cap === null ? null : cap + (dn ?? 0);
+};
+/** Veces que el precio (o el valor de empresa) contiene una cifra positiva; null si es ≤ 0. */
+const veces = (a: number | null, b: number | null) => (a !== null && b !== null && b > 0 ? a / b : null);
+
 /** Variación de los últimos 12 meses frente a los 12 anteriores. */
 const crecimiento = (t: Trimestre[], campo: keyof Trimestre) => {
   const ahora = ttm(t, campo);
@@ -143,6 +152,35 @@ export const ADICIONALES: Metrica[] = [
       return f !== null && f > 0 ? div(ultimo(c.trimestres, "deudaNeta"), f) : null;
     },
     descripcion: "Años de caja libre que necesitaría para pagar su deuda." },
+  { id: "margenBruto", nombre: "Margen bruto", formato: "porcentaje",
+    valor: (c) => div(ttm(c.trimestres, "bruto"), ttm(c.trimestres, "ventas")),
+    trimestral: (t) => div(num(t.bruto), num(t.ventas)),
+    descripcion: "Lo que queda de cada dólar vendido después de pagar lo que cuesta fabricar o comprar lo vendido." },
+  { id: "margenOperativo", nombre: "Margen operativo", formato: "porcentaje",
+    valor: (c) => div(ttm(c.trimestres, "operativo"), ttm(c.trimestres, "ventas")),
+    trimestral: (t) => div(num(t.operativo), num(t.ventas)),
+    descripcion: "Lo que gana el negocio en sí por cada dólar vendido, antes de intereses e impuestos." },
+  { id: "ebitda", nombre: "EBITDA", formato: "dinero", ...flujo("ebitda"),
+    descripcion: "Resultado operativo más depreciación y amortización: lo que genera el negocio antes de desgastes contables, intereses e impuestos." },
+  { id: "evEbitda", nombre: "Valor de empresa / EBITDA", formato: "veces",
+    valor: (c) => veces(valorEmpresa(c), ttm(c.trimestres, "ebitda")),
+    descripcion: "Como el PER, pero incluye la deuda: cuántos años de EBITDA costaría comprar la empresa entera." },
+  { id: "evVentas", nombre: "Valor de empresa / ventas", formato: "veces",
+    valor: (c) => veces(valorEmpresa(c), ttm(c.trimestres, "ventas")),
+    descripcion: "Cuánto se paga, deuda incluida, por cada dólar de ventas de 12 meses." },
+  { id: "roe", nombre: "Rentabilidad sobre el patrimonio (ROE)", formato: "porcentaje",
+    valor: (c) => {
+      const p = ultimo(c.trimestres, "patrimonio");
+      return p !== null && p > 0 ? div(ttm(c.trimestres, "beneficios"), p) : null;
+    },
+    descripcion: "Beneficio de 12 meses sobre el dinero de los accionistas. Más alto: el negocio rinde más con lo que tiene." },
+  { id: "pVl", nombre: "Precio / valor libro", formato: "veces",
+    valor: (c) => veces(capitalizacion(c), ultimo(c.trimestres, "patrimonio")),
+    trimestral: undefined,
+    descripcion: "Valor en bolsa frente al patrimonio contable. Útil sobre todo en bancos y aseguradoras." },
+  { id: "patrimonio", nombre: "Patrimonio", formato: "dinero",
+    valor: (c) => ultimo(c.trimestres, "patrimonio"), trimestral: (t) => num(t.patrimonio),
+    descripcion: "Lo que es de los accionistas: activos menos deudas, según la contabilidad." },
   { id: "capitalizacion", nombre: "Capitalización", formato: "dinero",
     valor: capitalizacion,
     descripcion: "Precio de hoy por el número de acciones: lo que vale la empresa en bolsa." },
@@ -187,8 +225,40 @@ export function serie(m: Metrica, t: Trimestre[], n = 8): { etiqueta: string; va
 /** Periodos que se pueden elegir en las métricas (años). Hasta 3, trimestre a trimestre; más, año a año. */
 export const PERIODOS_METRICAS = [1, 2, 3, 5, 10] as const;
 export type PeriodoMetricas = (typeof PERIODOS_METRICAS)[number];
-export const PERIODO_POR_DEFECTO: PeriodoMetricas = 2;
+export const PERIODO_POR_DEFECTO: PeriodoMetricas = 5;
 export const CLAVE_PERIODO = "ancla.periodoMetricas";
+
+/** Vista de los gráficos de métricas: un punto por año (por defecto) o por trimestre. */
+export type VistaMetricas = "anual" | "trimestral";
+export const VISTA_POR_DEFECTO: VistaMetricas = "anual";
+export const CLAVE_VISTA = "ancla.vistaMetricas";
+
+/** Orden personalizado de las tarjetas de métricas (ids). */
+export const CLAVE_ORDEN = "ancla.ordenMetricas";
+
+/**
+ * Métricas visibles en el orden del usuario: primero las del orden guardado que sigan
+ * visibles, después las demás en su orden de siempre (las 7 clave y luego las añadidas).
+ */
+export function ordenar(visibles: string[], orden: string[]): string[] {
+  const set = new Set(visibles);
+  const primero = orden.filter((id, i) => set.has(id) && orden.indexOf(id) === i);
+  return [...primero, ...visibles.filter((id) => !primero.includes(id))];
+}
+
+/** Mueve `id` una posición (−1 sube, +1 baja). */
+export function mover(lista: string[], id: string, paso: -1 | 1): string[] {
+  const i = lista.indexOf(id), j = i + paso;
+  if (i < 0 || j < 0 || j >= lista.length) return lista;
+  const out = [...lista];
+  [out[i], out[j]] = [out[j], out[i]];
+  return out;
+}
+
+/** Métricas que se pueden superponer en el mismo gráfico: misma unidad. */
+export function comparables(m: Metrica): Metrica[] {
+  return TODAS.filter((o) => o.id !== m.id && o.formato === m.formato);
+}
 
 export interface PuntoMetrica {
   etiqueta: string;
@@ -227,11 +297,11 @@ function valorEn(m: Metrica, t: Trimestre[], i: number, precios: Cierre[] | unde
  * Las métricas que dependen del precio usan el cierre de cada fecha (`precios`).
  */
 export function serieMetrica(m: Metrica, t: Trimestre[], anios: number,
-  opciones: { precios?: Cierre[]; precio?: number | null } = {}): SerieMetrica {
+  opciones: { precios?: Cierre[]; precio?: number | null; vista?: VistaMetricas } = {}): SerieMetrica {
   const precioHoy = opciones.precio ?? null;
   let puntos: PuntoMetrica[];
   let modo: SerieMetrica["modo"];
-  if (anios <= 3) {
+  if (opciones.vista ? opciones.vista === "trimestral" : anios <= 3) {
     modo = "trimestral";
     const desde = Math.max(0, t.length - anios * 4);
     puntos = t.slice(desde).map((q, k) => {
@@ -255,8 +325,11 @@ export function serieMetrica(m: Metrica, t: Trimestre[], anios: number,
     // Si el año en curso ya cerró su último trimestre, "Hoy" y ese año coinciden: se deja "Hoy".
     if (puntos.length > 1 && elegidos.at(-1) === elegidos.at(-2)) puntos.splice(-2, 1);
   }
-  // Con muchas etiquetas se muestra una de cada dos (siempre la última).
-  if (puntos.length > 8) puntos.forEach((p, i) => { p.visible = (puntos.length - 1 - i) % 2 === 0; });
+  // Con muchas etiquetas se muestra una de cada k (siempre la última), hasta ~8.
+  if (puntos.length > 8) {
+    const k = Math.ceil(puntos.length / 8);
+    puntos.forEach((p, i) => { p.visible = (puntos.length - 1 - i) % k === 0; });
+  }
   const conValor = puntos.filter((p) => p.valor !== null);
   const a = conValor[0]?.valor ?? null, b = conValor.at(-1)?.valor ?? null;
   const cambio = conValor.length > 1 && a !== null && b !== null && a > 0 && b > 0 ? b / a - 1 : null;

@@ -79,10 +79,12 @@ La base completa se guarda entre ejecuciones en la versión `datos-ingesta` del 
 | Modo | Cuándo | Qué hace |
 |---|---|---|
 | `general` | A mano (Actions → Run workflow → modo «general»): la primera vez, al cambiar cómo se calculan las cifras o si la base guardada se daña | Arma la base desde cero: trimestres de todo el universo, 10 años de precios, tipos de cambio y perfiles |
-| `diario` | De lunes a viernes tras el cierre (y a mano) | Parte de la base guardada y solo agrega lo nuevo (`py -m ingesta.diario`): empresas con 10-Q / 10-K nuevos en el índice diario de EDGAR, empresas recién agregadas a `ingesta/universo.json`, precios recientes (5 días, o más si la base llevaba días sin actualizarse), tipos de cambio y perfiles que falten |
+| `diario` | De lunes a viernes tras el cierre (y a mano) | Parte de la base guardada y solo agrega lo nuevo (`py -m ingesta.diario`): empresas con 10-Q / 10-K nuevos en el índice diario de EDGAR, empresas recién agregadas a `ingesta/universo.json`, precios recientes (5 días, o más si la base llevaba días sin actualizarse), tipos de cambio, perfiles que falten, estimaciones de analistas (cada 3 días) y la relectura gradual de empresas leídas con una versión anterior (hasta 1.200 por día) |
 | `publicar` | Al subir cambios a `main` | No toca los datos: vuelve a armar la página con la base guardada |
 
-Para cargar a mano solo lo que falte: `py -m ingesta.ejecutar --pendientes`, `py -m ingesta.precios --pendientes` y `py -m ingesta.perfil --pendientes`.
+Para cargar a mano solo lo que falte: `py -m ingesta.ejecutar --pendientes`, `py -m ingesta.precios --pendientes`, `py -m ingesta.perfil --pendientes` y `py -m ingesta.estimaciones --pendientes`.
+
+**Relectura gradual.** Cuando la lectura de los reportes gana cifras nuevas se sube `VERSION_LECTURA` (`ingesta/metricas.py`); la tabla `lectura` guarda con qué versión se leyó cada empresa y la carga diaria relee las atrasadas de a poco, sin tener que lanzar una carga general. La versión 2 agregó beneficio bruto, resultado operativo, depreciación y patrimonio.
 
 ## Puesta en marcha
 
@@ -130,7 +132,7 @@ valor se recalculan al instante en el dispositivo y se guardan en él.
 
 `ingesta/perfil.py` arma el perfil de cada empresa con fuentes públicas:
 
-- **A qué se dedica**: los primeros párrafos de «Item 1. Business» de su último 10-K (en inglés; los documentos de la SEC son de dominio público). La app muestra una línea y «Ver más».
+- **A qué se dedica**: los primeros párrafos de «Item 1. Business» de su último 10-K (los documentos de la SEC son de dominio público), **traducidos al español** con `ingesta/traducir.py` (Argos Translate, modelo libre inglés→español que corre sin conexión: sin costo ni límites; el modelo, ~88 MB, se descarga una vez en `data/modelos` y GitHub lo guarda en caché). Se traducen también los nombres de segmentos que vienen en inglés; el original queda guardado y la app indica que es una traducción automática. La app muestra una línea y «Ver más».
 - **Ficha**: fundación, sede y empleados (Wikidata, encontrada por su número de la SEC, CIK); industria y bolsa (SEC).
 - **¿De dónde vienen sus ingresos?**: ventas por negocio, producto y región de los **últimos 5 años fiscales** (el último 10-K y el de hace dos años), leídas por el propio lector de documentos (`lector.read_inline_segments`) con los nombres que usa la empresa. La app muestra cada parte con su crecimiento anual y avisa si las ventas totales caen.
 - **Datos clave** (`packages/valoracion/src/perfil.ts`): capitalización, PER, rentabilidad por dividendo, rango de 52 semanas y beta frente al S&P 500 (2 años, semanal).
@@ -139,12 +141,22 @@ valor se recalculan al instante en el dispositivo y se guardan en él.
 py -m ingesta.perfil --todas          # ~35 min para ~1.000 empresas
 ```
 
+### Ficha de la empresa
+
+- **Cabecera**: sector e industria (las ~145 industrias de Yahoo agrupadas en las de la clasificación estándar de 11 sectores, en español: `packages/valoracion/src/industrias.ts`), **PER** de los últimos 12 meses, **PER forward** y la **próxima presentación de resultados**.
+- **PER forward** = precio / beneficio por acción que esperan los analistas para los próximos 12 meses (mezcla del año fiscal en curso y el siguiente). Fuente: consenso de Yahoo Finance (`ingesta/estimaciones.py`, tabla `estimaciones`). En los ADR, Yahoo da el BPA a veces en dólares y a veces en la moneda de los reportes: se usa la versión que cuadra con el BPA real y, si ninguna cuadra, no se muestra (`estimaciones.ts`).
+- **Gráficos**: el último valor de cada línea se ve siempre al final, con su línea de cierre, sin pasar el cursor.
+- **Métricas clave**: vista anual (por defecto) o trimestral, de 1 a 10 años; orden personalizable («↕ Ordenar», guardado en el dispositivo); «Comparar con…» superpone otra métrica de la misma unidad. Métricas que se pueden agregar, además de las de siempre: margen bruto y operativo, EBITDA, valor de empresa / EBITDA y / ventas, ROE, precio / valor libro y patrimonio.
+- **Proyecciones de los analistas** (bajo el PER histórico): tabla con el PER de hoy y el PER forward de los próximos 12 meses, del año fiscal en curso y del siguiente (`proyecciones` en `estimaciones.ts`). Las fuentes gratuitas abiertas no tienen un tercer año.
+- **Lo que esperan los analistas**: ventas y BPA del último año fiscal (real) frente a este año y el próximo (estimados), y el **PEG** (PER forward / crecimiento esperado del BPA). No hay estimaciones a 10 años: las fuentes gratuitas cubren el año en curso y el siguiente.
+- El simulador y la máquina del tiempo quedan al final.
+
 ### Configuración: tema, color y divisa
 
 Web (`/configuracion`, cookie `apj_pref`) y móvil (Perfil → Configuración, guardado en el dispositivo):
 
 - **Tema**: como el sistema, claro u oscuro. **Color de acento**: oro, azul, menta o coral (el verde de «barata» y el rojo de «cara» no cambian).
-- **Divisa**: USD, CLP, EUR, MXN, BRL, GBP, CAD, CHF o JPY. Todos los datos están en USD y se convierten al mostrarlos (`establecerDivisa` en `formato.ts`). El simulador y la máquina del tiempo siguen en USD.
+- **Divisa**: pesos chilenos (por defecto), dólares o euros. Todos los datos están en USD y se convierten al mostrarlos (`establecerDivisa` en `formato.ts`). El simulador y la máquina del tiempo siguen en USD.
 - **Tipos de cambio** (`ingesta/divisas.py`, una vez al día con el programador): tasas de referencia del **Banco Central Europeo** (api.frankfurter.dev) y **dólar observado del Banco Central de Chile** (mindicador.cl). `GET /divisas` las entrega con su fecha y fuente.
 
 ### Uso anónimo y tendencias

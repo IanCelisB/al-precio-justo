@@ -11,6 +11,10 @@ se lanza a mano. Esta, en cambio, corre cada día hábil sobre la base guardada:
    no dejar huecos), y 10 años para las que aún no tenían.
 4. Tipos de cambio del día.
 5. Perfiles de las empresas que aún no lo tienen.
+6. Estimaciones de analistas (PER forward), renovadas cada pocos días.
+7. Relectura gradual: si la lectura de los reportes ganó cifras nuevas (metricas.VERSION_LECTURA),
+   relee hasta RELEER_POR_DIA empresas por día (y no más de RELEER_MINUTOS) hasta ponerlas al día.
+8. Traducción al español de los perfiles nuevos o pendientes (ingesta/traducir.py, sin conexión).
 
 Uso:
     py -m ingesta.diario                      # desde el último día revisado
@@ -25,7 +29,7 @@ import traceback
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import db, divisas, ejecutar, perfil, precios, universo
+from . import db, divisas, ejecutar, estimaciones, perfil, precios, traducir, universo
 from .actualizar import SCHEMA as SCHEMA_ESTADO, guardar_estado, indice_del_dia, leer_estado
 from .metricas import FORMS, FORMS_EXTRANJERAS
 from .sec import SecClient, SecError
@@ -34,6 +38,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 CLAVE = "diario_indice_ultimo_dia"
 # Sin registro de la última vez (base recién creada): se miran los últimos días por si acaso.
+RELEER_POR_DIA = 1200   # ~5.200 empresas: unos 4-5 días hábiles para releerlas todas
+RELEER_MINUTOS = 75
 VENTANA_INICIAL = 7
 
 
@@ -141,6 +147,23 @@ def main(argv: list[str] | None = None) -> int:
         if nuevas:
             ejecutar.cargar_lista(con, client, nuevas, db_path=args.db)
 
+    def releer() -> None:
+        viejas = db.leidas_antes(con)
+        pendientes = [c for c in empresas if c["ticker"] in viejas][:RELEER_POR_DIA]
+        print(f"{len(viejas)} empresas leídas con una versión anterior; hoy se releen hasta {len(pendientes)}.", flush=True)
+        inicio, hechas, errores = time.monotonic(), 0, 0
+        for c in pendientes:
+            if time.monotonic() - inicio > RELEER_MINUTOS * 60:
+                print("  Tiempo del día agotado; se sigue mañana.", flush=True)
+                break
+            try:
+                ejecutar.cargar(con, client, c)
+                hechas += 1
+            except (SecError, ValueError, KeyError) as e:
+                errores += 1
+                print(f"  {c['ticker']}: {e}", flush=True)
+        print(f"  {hechas} releídas, {errores} con error, en {time.monotonic() - inicio:.0f} s.", flush=True)
+
     def precios_del_dia() -> None:
         precios.main(["--pendientes", "--rango", "10y", "--db", str(args.db)])
         con.executescript(precios.SCHEMA)
@@ -153,6 +176,10 @@ def main(argv: list[str] | None = None) -> int:
     paso("3. Precios", precios_del_dia)
     paso("4. Tipos de cambio", lambda: divisas.main(["--db", str(args.db)]))
     paso("5. Perfiles que faltan", lambda: perfil.main(["--pendientes", "--db", str(args.db)]))
+    paso("6. Estimaciones de analistas (PER forward)",
+         lambda: estimaciones.main(["--pendientes", "--db", str(args.db)]))
+    paso("7. Relectura con las cifras nuevas", releer)
+    paso("8. Traducción de los perfiles", lambda: traducir.main(["--pendientes", "--minutos", "30", "--db", str(args.db)]))
     if fallos:
         print(f"\n⚠ Pasos con fallo: {', '.join(fallos)}.")
 

@@ -1,4 +1,5 @@
 import type { Estado, Trimestre, Valoracion } from "@ancla/valoracion";
+import type { Consenso } from "@ancla/valoracion/estimaciones";
 import type { Tipo } from "@ancla/valoracion/recomendaciones";
 import { BASE, DEMO, ErrorDemo, responder } from "./demo";
 import type { DatosClave, Perfil } from "@ancla/valoracion/perfil";
@@ -53,6 +54,14 @@ export interface Ficha extends ConRazones {
   precios: { fecha: string; cierre: number }[];
   perfil: Perfil | null;
   clave: DatosClave | null;
+  /** PER de los últimos 12 meses (null si hay pérdidas). */
+  perActual?: number | null;
+  /** PER forward: precio / BPA que esperan los analistas para los próximos 12 meses. */
+  adelante?: { bpa: number; per: number | null; analistas: number | null } | null;
+  proximosResultados?: { fecha: string; estimada: boolean } | null;
+  /** Industria en español (clasificación de 11 sectores). */
+  industria?: string | null;
+  consenso?: Consenso | null;
 }
 
 export interface Inicio {

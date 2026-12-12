@@ -27,6 +27,10 @@ export interface Trimestre {
   compAcciones?: number;      // pagos a empleados en acciones
   deuda?: number;             // deuda bruta
   caja?: number;              // caja y equivalentes
+  bruto?: number;             // beneficio bruto (ventas − costo de ventas), si la empresa lo informa
+  operativo?: number;         // resultado operativo
+  ebitda?: number;            // resultado operativo + depreciación y amortización
+  patrimonio?: number;        // patrimonio de los accionistas
 }
 
 export interface Supuestos {
