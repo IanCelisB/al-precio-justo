@@ -11,6 +11,7 @@ se lanza a mano. Esta, en cambio, corre cada día hábil sobre la base guardada:
    no dejar huecos), y 10 años para las que aún no tenían.
 4. Tipos de cambio del día.
 5. Perfiles de las empresas que aún no lo tienen.
+6. Estimaciones de analistas (PER forward), renovadas cada pocos días.
 
 Uso:
     py -m ingesta.diario                      # desde el último día revisado
@@ -25,7 +26,7 @@ import traceback
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import db, divisas, ejecutar, perfil, precios, universo
+from . import db, divisas, ejecutar, estimaciones, perfil, precios, universo
 from .actualizar import SCHEMA as SCHEMA_ESTADO, guardar_estado, indice_del_dia, leer_estado
 from .metricas import FORMS, FORMS_EXTRANJERAS
 from .sec import SecClient, SecError
@@ -153,6 +154,8 @@ def main(argv: list[str] | None = None) -> int:
     paso("3. Precios", precios_del_dia)
     paso("4. Tipos de cambio", lambda: divisas.main(["--db", str(args.db)]))
     paso("5. Perfiles que faltan", lambda: perfil.main(["--pendientes", "--db", str(args.db)]))
+    paso("6. Estimaciones de analistas (PER forward)",
+         lambda: estimaciones.main(["--pendientes", "--db", str(args.db)]))
     if fallos:
         print(f"\n⚠ Pasos con fallo: {', '.join(fallos)}.")
 

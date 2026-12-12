@@ -163,6 +163,19 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
                     </View>
                   ))}
                 </View>
+                <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
+                  {[["PER", "últimos 12 meses", f.perActual ?? null, f.perActual === null ? "Con pérdidas" : "—"],
+                    ["PER forward", f.adelante?.analistas ? `próximos 12 meses · ${f.adelante.analistas} analistas` : "próximos 12 meses",
+                      f.adelante?.per ?? null, f.adelante && f.adelante.per === null ? "Pérdidas esperadas" : "Sin estimación"]].map(([k, sub, v, vacio]) => (
+                    <View key={k as string} style={{ flex: 1, borderRadius: 16, padding: 12, backgroundColor: tema.card, borderWidth: 1, borderColor: tema.line }}>
+                      <Text style={[s.ui, s.muted, { fontSize: 12 }]}>{k as string}</Text>
+                      <Text style={{ fontFamily: fuentes.headMedio, fontSize: 19, color: typeof v === "number" ? tema.fg : tema.muted }} numberOfLines={1} adjustsFontSizeToFit>
+                        {typeof v === "number" ? mostrar(v, "veces") : vacio as string}
+                      </Text>
+                      <Text style={[s.ui, s.muted, { fontSize: 11 }]} numberOfLines={2}>{sub as string}</Text>
+                    </View>
+                  ))}
+                </View>
                 {!f.valor && <Text style={[s.ui, s.muted, { fontSize: 13.5, marginTop: 8 }]}>{f.sinModelo ?? "Todavía no podemos estimar su valor."}</Text>}
                 {sesion.yo && (
                   <Pressable onPress={() => setListas(true)} accessibilityRole="button"

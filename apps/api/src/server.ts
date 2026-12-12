@@ -48,6 +48,7 @@ import { resolve } from "node:path";
 import { estado, valorar, type Estado, type Trimestre, type Valoracion } from "@ancla/valoracion";
 import { analizar, type Analisis, type Tipo } from "@ancla/valoracion/recomendaciones";
 import { porId } from "@ancla/valoracion/metricas";
+import { perForward } from "@ancla/valoracion/estimaciones";
 import { datosClave } from "@ancla/valoracion/perfil";
 import { destacadas, filas, FILTROS, type FiltroPortada } from "@ancla/valoracion/portada";
 import { sectorDe } from "@ancla/valoracion/sectores";
@@ -375,6 +376,9 @@ app.get<{ Params: { ticker: string } }>("/empresas/:ticker", async (req, rep) =>
   const a = c.analisis.get(ticker)!;
   const desde = new Date(Date.now() - 10 * 365.25 * 86_400_000).toISOString().slice(0, 10);
   const precios = datos.historicoPrecios(ticker, desde);
+  const trimestres = c.trimestres.get(ticker) ?? [];
+  const estimacion = datos.estimacion(ticker);
+  const bpaReal = porId("bpa")!.valor({ trimestres, precio: resumen.precio });
   return {
     ...resumen,
     razones: a.calidad.razones,
@@ -384,6 +388,10 @@ app.get<{ Params: { ticker: string } }>("/empresas/:ticker", async (req, rep) =>
     precios,
     perfil: datos.perfil(ticker),
     clave: datosClave(c.trimestres.get(ticker) ?? [], precios, datos.historicoPrecios(REFERENCIA, desde), resumen.precio),
+    perActual: porId("per")!.valor({ trimestres, precio: resumen.precio }),
+    adelante: perForward(estimacion, resumen.precio, bpaReal),
+    proximosResultados: estimacion?.proximosResultados && estimacion.proximosResultados >= new Date().toISOString().slice(0, 10)
+      ? { fecha: estimacion.proximosResultados, estimada: estimacion.fechaEstimada } : null,
   };
 });
 

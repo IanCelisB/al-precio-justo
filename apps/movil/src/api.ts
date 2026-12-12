@@ -53,6 +53,11 @@ export interface Ficha extends ConRazones {
   precios: { fecha: string; cierre: number }[];
   perfil: Perfil | null;
   clave: DatosClave | null;
+  /** PER de los últimos 12 meses (null si hay pérdidas). */
+  perActual?: number | null;
+  /** PER forward: precio / BPA que esperan los analistas para los próximos 12 meses. */
+  adelante?: { bpa: number; per: number | null; analistas: number | null } | null;
+  proximosResultados?: { fecha: string; estimada: boolean } | null;
 }
 
 export interface Inicio {

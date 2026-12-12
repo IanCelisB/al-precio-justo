@@ -103,6 +103,10 @@ jobs:
         if: env.MODO == 'general'
         run: python -m ingesta.divisas || true
 
+      - name: "Carga general: estimaciones de analistas (PER forward)"
+        if: env.MODO == 'general'
+        run: python -m ingesta.estimaciones --todas | tail -5 || true
+
       - name: "Carga general: perfiles (Wikidata y desglose de ventas del último 10-K)"
         if: env.MODO == 'general'
         run: python -m ingesta.perfil --todas | tail -5 || true

@@ -19,6 +19,7 @@
     "./portada": "./src/portada.ts",
     "./avisos": "./src/avisos.ts",
     "./ejes": "./src/ejes.ts",
-    "./ficha": "./src/ficha.ts"
+    "./ficha": "./src/ficha.ts",
+    "./estimaciones": "./src/estimaciones.ts"
   }
 }
