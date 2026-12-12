@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { buscadorConPausa, normalizarBusqueda, uso } from "@ancla/valoracion/uso";
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -36,6 +37,19 @@ export function Buscar({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abri
     return () => { vigente = false; clearTimeout(t); };
   }, [q, tamano, buenPrecio, activo]);
 
+  const anotar = useMemo(() => buscadorConPausa("buscar"), []);
+  useEffect(() => { if (q.trim()) anotar(q, res?.total ?? null); }, [res]);   // eslint-disable-line
+  useEffect(() => {
+    if (tamano || buenPrecio) uso("filtro_busqueda", { tamano: tamano || undefined, buen_precio: buenPrecio });
+  }, [tamano, buenPrecio]);
+  const abrirDesde: Abrir = (ticker) => {
+    if (q.trim()) {
+      const posicion = (res?.resultados.findIndex((e) => e.ticker === ticker) ?? -1) + 1;
+      uso("busqueda_abrir", { texto: normalizarBusqueda(q), ticker, posicion: posicion || undefined, origen: "buscar" });
+    }
+    abrir(ticker);
+  };
+
   const mas = async () => {
     if (!res) return;
     setCargando(true);
@@ -62,7 +76,7 @@ export function Buscar({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abri
           <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={tema.muted} strokeWidth={2} strokeLinecap="round">
             <Circle cx={11} cy={11} r={7} /><Path d="m20 20-4-4" />
           </Svg>
-          <TextInput value={q} onChangeText={setQ} placeholder="Busca una empresa o ticker" placeholderTextColor={tema.muted}
+          <TextInput nativeID="ph-buscador" value={q} onChangeText={setQ} placeholder="Busca una empresa o ticker" placeholderTextColor={tema.muted}
             style={s.entrada} autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Buscar empresa" />
         </View>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -78,7 +92,7 @@ export function Buscar({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abri
           <>
             <Seccion s={s} titulo={res ? `${res.total.toLocaleString("es")} ${res.total === 1 ? "empresa" : "empresas"}` : "Buscando…"}
               extra={universo && res ? `de ${universo.toLocaleString("es")}` : undefined} />
-            {res && <Rejilla s={s} tema={tema} empresas={res.resultados} abrir={abrir} />}
+            {res && <Rejilla s={s} tema={tema} empresas={res.resultados} abrir={abrirDesde} />}
             {res && res.resultados.length < res.total && (
               <Pressable onPress={mas} disabled={cargando} style={[s.agregar, { alignSelf: "center" }]} accessibilityRole="button">
                 {cargando ? <ActivityIndicator color={tema.link} /> : (

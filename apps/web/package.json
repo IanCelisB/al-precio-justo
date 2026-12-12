@@ -10,6 +10,7 @@
   "dependencies": {
     "@ancla/valoracion": "*",
     "next": "16.4.5",
+    "posthog-js": "^1.458.9",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

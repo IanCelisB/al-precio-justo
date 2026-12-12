@@ -187,6 +187,16 @@ WHERE a.tipo = 'vista' AND b.tipo = 'vista' GROUP BY 1, 2 HAVING sesiones >= 3 O
 
 En la demo de GitHub Pages no hay servidor: las vistas se cuentan solo en ese navegador.
 
+### Clics, mapas de calor y búsquedas (PostHog)
+
+`packages/valoracion/src/uso.ts` conecta la app (web) y la web Next.js con **PostHog** (plan gratis). Funciona también en la demo de GitHub Pages, porque no necesita nuestra API.
+
+- **Automático**: clics, mapas de calor (dónde hacen clic y hasta dónde bajan), grabaciones de sesiones (lo que se escribe queda oculto, salvo en los buscadores) y velocidad de carga.
+- **Eventos propios**: `busqueda` (texto normalizado, nº de resultados, `sin_resultados`, origen inicio/buscar; se anota cuando la persona deja de escribir), `busqueda_abrir` (qué empresa abrió desde la búsqueda y en qué posición), `pantalla`, `empresa_vista`, `metrica_agregar` / `metrica_quitar`, `metrica_comparar`, `metricas_vista`, `metricas_periodo`, `metricas_ordenar`, `filtro_busqueda` y `divisa`.
+- **Lo más buscado**: en PostHog, *Product analytics → New insight → Trends*, evento `busqueda`, desglosado por la propiedad `texto` (y filtrado por `sin_resultados = true` para ver lo que buscan y no encuentran). Mapas de calor: *Toolbar* sobre el dominio autorizado.
+- **Privacidad**: sin nombre ni email (nunca se identifica a la persona) y se apaga con «Uso anónimo» en Configuración.
+- **Configuración**: variables del repositorio `POSTHOG_KEY` y `POSTHOG_HOST` (en local, `apps/movil/.env.local` con `EXPO_PUBLIC_POSTHOG_KEY` / `EXPO_PUBLIC_POSTHOG_HOST`; en la web, `NEXT_PUBLIC_…`). **La cuenta actual es temporal**: para pasar a la de la empresa basta con cambiar esas dos variables y volver a publicar.
+
 ## Búsqueda con criterio prudente
 
 `packages/valoracion/src/recomendaciones.ts` analiza cada empresa con las mismas reglas:

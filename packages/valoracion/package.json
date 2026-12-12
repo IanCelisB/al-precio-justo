@@ -21,6 +21,7 @@
     "./ejes": "./src/ejes.ts",
     "./ficha": "./src/ficha.ts",
     "./estimaciones": "./src/estimaciones.ts",
-    "./industrias": "./src/industrias.ts"
+    "./industrias": "./src/industrias.ts",
+    "./uso": "./src/uso.ts"
   }
 }

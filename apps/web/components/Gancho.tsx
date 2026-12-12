@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { buscadorConPausa } from "@ancla/valoracion/uso";
 import { diferencia, ETIQUETA } from "@ancla/valoracion";
 import { nombreCorto } from "@ancla/valoracion/formato";
 import type { Resumen } from "@/lib/api";
@@ -54,6 +55,9 @@ export function Gancho({ universo }: { universo?: number }) {
     if (ev.key === "Escape") setAbierta(false);
   };
 
+  const anotar = useMemo(() => buscadorConPausa("inicio"), []);
+  useEffect(() => { if (q.trim()) anotar(q, res.length); }, [res]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <section className="gancho" aria-labelledby="gancho-titulo">
       <span className="gancho-kicker"><b>Gratis</b> · sin registrarte · {universo ? `${universo.toLocaleString("es")} empresas` : "~1.000 empresas"} de la bolsa de EE. UU.</span>
@@ -66,7 +70,7 @@ export function Gancho({ universo }: { universo?: number }) {
       <form className="gancho-buscar" role="search" onSubmit={enviar}>
         <label className="buscador">
           <svg viewBox="0 0 24 24" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={teclas} autoComplete="off"
+          <input id="ph-buscador-inicio" type="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={teclas} autoComplete="off"
             onFocus={() => setAbierta(true)} onBlur={() => setTimeout(() => setAbierta(false), 150)}
             placeholder="Escribe una empresa: Apple, Coca-Cola, NVDA…" aria-label="Empresa o ticker"
             role="combobox" aria-expanded={abierta && res.length > 0} aria-controls="gancho-lista" aria-autocomplete="list" />

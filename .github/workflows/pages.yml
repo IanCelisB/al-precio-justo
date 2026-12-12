@@ -174,6 +174,10 @@ jobs:
           EXPO_PUBLIC_ANCLA_API: ${{ vars.API_URL }}
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
           EXPO_PUBLIC_BASE: ${{ env.BASE }}
+          # PostHog (clics, mapas de calor y búsquedas). Cuenta temporal: para pasar a la de la empresa,
+          # cambiar las variables del repositorio POSTHOG_KEY y POSTHOG_HOST.
+          EXPO_PUBLIC_POSTHOG_KEY: ${{ vars.POSTHOG_KEY }}
+          EXPO_PUBLIC_POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
           EXPO_BASE_URL: ${{ env.BASE }}
         run: |
           npx expo export --platform web --output-dir dist
