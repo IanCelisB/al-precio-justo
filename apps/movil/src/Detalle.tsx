@@ -7,7 +7,7 @@ import { diferencia, ETIQUETA } from "@ancla/valoracion";
 import { divisaActual } from "@ancla/valoracion/formato";
 import { textoEje } from "@ancla/valoracion/ejes";
 import { caidaDesdeMaximo } from "@ancla/valoracion/ficha";
-import { peg } from "@ancla/valoracion/estimaciones";
+import { peg, proyecciones } from "@ancla/valoracion/estimaciones";
 import { fuentes } from "./tema";
 import { dinero, fechaCorta, nombreCorto, porcentaje, porcentajeConSigno } from "@ancla/valoracion/formato";
 import {
@@ -239,6 +239,7 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
             <GraficoValor s={s} tema={tema} ticker={f.ticker} sector={f.sector} trimestres={f.trimestres} precios={f.precios}
               precio={f.precio} />
             <GraficoPer s={s} tema={tema} ticker={f.ticker} trimestres={f.trimestres} precios={f.precios} precio={f.precio} />
+            <TablaProyecciones f={f} s={s} tema={tema} />
 
             <View style={[s.metrica, { gap: 6 }, f.analisis.sugerida && { borderColor: tema.mint, borderWidth: 2 }]}>
               <View style={[s.fila, { alignItems: "center" }]}>
@@ -551,6 +552,59 @@ function BloqueConsenso({ c, perForward, s, tema }: {
         Las estimaciones (en cursiva) son el promedio de los analistas y suelen usar el beneficio ajustado, que puede diferir
         del contable. Fuente: consenso de Yahoo Finance.
       </Text>
+    </View>
+  );
+}
+
+/** «Proyecciones de los analistas»: PER forward de los próximos 12 meses y de cada año fiscal con estimación. */
+function TablaProyecciones({ f, s, tema }: { f: Ficha; s: Estilos; tema: Tema }) {
+  const filas = proyecciones(f.consenso, f.adelante, f.precio);
+  const actual = f.perActual ?? null;
+  return (
+    <View style={[s.metrica, { gap: 10 }]}>
+      <View>
+        <Text style={[s.hd, { fontSize: 18 }]}>Proyecciones de los analistas</Text>
+        <Text style={[s.ui, s.muted, { fontSize: 12.5 }]}>
+          PER forward: el precio de hoy dividido por el beneficio por acción que esperan los analistas
+          {f.adelante?.analistas ? ` (${f.adelante.analistas} analistas)` : ""}. Más bajo que el PER actual: se espera que los beneficios crezcan.
+        </Text>
+      </View>
+      {filas.length === 0 ? (
+        <Text style={[s.ui, s.muted, { fontSize: 14 }]}>Sin estimaciones de analistas para esta empresa.</Text>
+      ) : (
+        <>
+          <View style={{ flexDirection: "row" }}>
+            <Text style={[s.uiB, s.muted, { flex: 1.6, fontSize: 12 }]}>Periodo</Text>
+            <Text style={[s.uiB, s.muted, { flex: 1, fontSize: 12, textAlign: "right" }]}>BPA esperado</Text>
+            <Text style={[s.uiB, s.muted, { flex: 1, fontSize: 12, textAlign: "right" }]}>PER forward</Text>
+          </View>
+          {actual !== null && (
+            <View style={{ flexDirection: "row", alignItems: "center", borderTopWidth: 1, borderColor: tema.line, paddingTop: 8 }}>
+              <View style={{ flex: 1.6 }}>
+                <Text style={[s.ui, s.muted, { fontSize: 13.5 }]}>Hoy (últimos 12 meses)</Text>
+              </View>
+              <Text style={[s.mono, s.muted, { flex: 1, fontSize: 13.5, textAlign: "right" }]}>—</Text>
+              <Text style={[s.mono, s.muted, { flex: 1, fontSize: 13.5, textAlign: "right" }]}>{mostrar(actual, "veces")}</Text>
+            </View>
+          )}
+          {filas.map((p) => (
+            <View key={p.periodo} style={{ flexDirection: "row", alignItems: "center", borderTopWidth: 1, borderColor: tema.line, paddingTop: 8 }}>
+              <View style={{ flex: 1.6 }}>
+                <Text style={[s.uiB, { fontSize: 13.5 }]}>{p.periodo}</Text>
+                {p.cierre && <Text style={[s.ui, s.muted, { fontSize: 11.5 }]}>cierra el {fechaCorta(p.cierre)}</Text>}
+              </View>
+              <Text style={[s.mono, { flex: 1, fontSize: 13.5, textAlign: "right" }]}>{mostrar(p.bpa, "dineroAccion")}</Text>
+              <Text style={[s.mono, { flex: 1, fontSize: 15, textAlign: "right",
+                color: p.per === null ? tema.muted : actual !== null && p.per < actual ? tema.good : tema.fg }]}>
+                {p.per === null ? "Pérdidas" : mostrar(p.per, "veces")}
+              </Text>
+            </View>
+          ))}
+          <Text style={[s.ui, s.muted, { fontSize: 11 }]}>
+            Consenso de Yahoo Finance. Las fuentes gratuitas solo tienen estimaciones del año fiscal en curso y del siguiente.
+          </Text>
+        </>
+      )}
     </View>
   );
 }

@@ -80,6 +80,8 @@ export interface FilaConsenso { real: number | null; actual: number | null; sigu
 export interface Consenso {
   /** Años fiscales: [último cerrado, en curso, siguiente] (año en que terminan). */
   anios: [number, number, number];
+  /** Cierre del año fiscal en curso y del siguiente (AAAA-MM-DD). */
+  fines?: [string | null, string | null];
   ventas: FilaConsenso;
   bpa: FilaConsenso;
   analistas: number | null;
@@ -115,6 +117,7 @@ export function consenso(e: Estimacion | null, t: Trimestre[], ventasTtm: number
   const fin = new Date(`${e.finActual}T12:00:00Z`).getUTCFullYear();
   const c: Consenso = {
     anios: [fin - 1, fin, fin + 1],
+    fines: [e.finActual, e.finSiguiente],
     ventas: { real: real?.ventas ?? null, actual: conv(e.ventasActual, refVentas), siguiente: conv(e.ventasSiguiente, refVentas) },
     bpa: { real: real?.bpa ?? null, actual: conv(e.bpaActual, refBpa), siguiente: conv(e.bpaSiguiente, refBpa) },
     analistas: e.analistas,
@@ -133,4 +136,32 @@ export function peg(perForward: number | null | undefined, c: Consenso | null | 
   if (!perForward || a === null || b === null || a <= 0) return null;
   const crec = (b / a - 1) * 100;
   return crec > 0 ? perForward / crec : null;
+}
+
+/** Fila de la tabla «Proyecciones de los analistas». */
+export interface Proyeccion {
+  periodo: string;          // "Próximos 12 meses", "Año fiscal 2026"…
+  cierre: string | null;    // fin del año fiscal
+  bpa: number;
+  per: number | null;       // precio de hoy / BPA esperado; null si se esperan pérdidas
+}
+
+/**
+ * PER forward de cada periodo con estimación: los próximos 12 meses, el año fiscal en curso (si no
+ * ha cerrado) y el siguiente. Las fuentes gratuitas no tienen estimaciones más lejanas.
+ */
+export function proyecciones(c: Consenso | null | undefined, adelante: Adelante | null | undefined,
+  precio: number | null, hoy: Date = new Date()): Proyeccion[] {
+  const per = (bpa: number) => (precio && bpa > 0 ? precio / bpa : null);
+  const out: Proyeccion[] = [];
+  if (adelante) out.push({ periodo: "Próximos 12 meses", cierre: null, bpa: adelante.bpa, per: per(adelante.bpa) });
+  if (!c) return out;
+  const [finA, finS] = c.fines ?? [null, null];
+  const filas: [number | null, number, string | null][] = [[c.bpa.actual, c.anios[1], finA], [c.bpa.siguiente, c.anios[2], finS]];
+  for (const [bpa, anio, cierre] of filas) {
+    if (bpa === null) continue;
+    if (cierre && fecha(cierre) < hoy.getTime()) continue;   // ya cerró: deja de ser proyección
+    out.push({ periodo: `Año fiscal ${anio}`, cierre, bpa, per: per(bpa) });
+  }
+  return out;
 }

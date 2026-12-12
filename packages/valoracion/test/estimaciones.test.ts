@@ -57,3 +57,15 @@ test("PEG: PER forward / crecimiento esperado del BPA", async () => {
   assert.equal(peg(20, { ...c, bpa: { ...c.bpa, siguiente: 19 } }), null);
   assert.equal(peg(null, c), null);
 });
+
+test("proyecciones: PER forward de los próximos 12 meses y de cada año con estimación", async () => {
+  const { proyecciones } = await import("../src/estimaciones.ts");
+  const c = { anios: [2025, 2026, 2027], fines: ["2026-12-31", "2027-12-31"], ventas: { real: null, actual: null, siguiente: null },
+    bpa: { real: 13, actual: 20, siguiente: 25 }, analistas: 27 } as any;
+  const filas = proyecciones(c, { bpa: 24, per: 15, analistas: 27 }, 400, new Date("2026-12-12T12:00:00Z"));
+  assert.deepEqual(filas.map((f) => [f.periodo, f.per]), [["Próximos 12 meses", 400 / 24], ["Año fiscal 2026", 20], ["Año fiscal 2027", 16]]);
+  // Año en curso ya cerrado: solo quedan los que siguen.
+  assert.equal(proyecciones(c, null, 400, new Date("2027-01-10T12:00:00Z")).length, 1);
+  // Pérdidas esperadas: sin PER.
+  assert.equal(proyecciones({ ...c, bpa: { ...c.bpa, actual: -2 } }, null, 400, new Date("2026-06-01T12:00:00Z"))[0].per, null);
+});
