@@ -13,7 +13,7 @@ const ui = Figtree({ subsets: ["latin"], weight: ["400", "500", "600", "700"], v
 const mono = DM_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--f-mono" });
 
 export const metadata: Metadata = {
-  title: "Al Precio Justo · ¿Está cara o barata? Descúbrelo en 10 segundos",
+  title: "Al Precio Justo · ¿Está cara o barata? Míralo en 7 pilares",
   description: "Escribe una empresa de la bolsa de EE. UU. y ve al instante si su precio de hoy está por encima o por debajo de lo que valen sus resultados. Gratis y sin registrarte.",
 };
 

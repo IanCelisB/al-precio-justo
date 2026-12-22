@@ -1,45 +1,43 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Path } from "react-native-svg";
 import { diferencia, ETIQUETA } from "@ancla/valoracion";
-import { divisaActual } from "@ancla/valoracion/formato";
-import { textoEje } from "@ancla/valoracion/ejes";
 import { caidaDesdeMaximo } from "@ancla/valoracion/ficha";
 import { peg, proyecciones } from "@ancla/valoracion/estimaciones";
+import { PILARES } from "@ancla/valoracion/pilares";
 import { uso } from "@ancla/valoracion/uso";
 import { fuentes } from "./tema";
 import { dinero, fechaCorta, nombreCorto, porcentaje, porcentajeConSigno } from "@ancla/valoracion/formato";
 import {
-  ADICIONALES, CLAVE_GUARDADO, CLAVE_ORDEN, CLAVE_PERIODO, CLAVE_VISTA, comparables, EXTRA_POR_DEFECTO, mover, ordenar,
-  PERIODO_POR_DEFECTO, PERIODOS_METRICAS, PRINCIPALES, VISTA_POR_DEFECTO,
-  mostrar, porId, serieMetrica, type Contexto, type Formato, type Metrica, type PeriodoMetricas, type PuntoMetrica,
-  type VistaMetricas,
+  ADICIONALES, CLAVE_GUARDADO, CLAVE_ORDEN, EXTRA_POR_DEFECTO, mostrar, mover, ordenar, porId, type Contexto, type Formato, type Metrica,
 } from "@ancla/valoracion/metricas";
-import { colorSector, sectorDe } from "@ancla/valoracion/sectores";
+import { sectorDe } from "@ancla/valoracion/sectores";
 import { TIPOS } from "@ancla/valoracion/recomendaciones";
 import { api, type Ficha, type Resumen } from "./api";
 import type { Estilos } from "./estilos";
-import { Logo } from "./componentes";
+import { Logo, Rejilla } from "./componentes";
 import { MaquinaTiempo, PanelSimular } from "./simulacion";
 import { GraficoPer, GraficoValor } from "./GraficoValor";
-import { Grafico } from "./Grafico";
 import { Formula } from "./Formula";
 import { ModalListas } from "./Listas";
 import { SobreEmpresa } from "./SobreEmpresa";
 import { BotonObjetivo } from "./Avisos";
 import { useSesion } from "./sesion";
 import { useConfig } from "./config";
-import { Rejilla } from "./componentes";
+import { Apartado, FilaMetrica, Pilares, usePeriodo } from "./Pilares";
 import type { Tema } from "./tema";
 
-/** Montos largos (p. ej. en pesos chilenos) en letra más chica para que quepan en la caja. */
-const tamano = (x: number | null) => { const n = x ? dinero(x).length : 0; return n > 12 ? 18 : n > 9 ? 22 : 26; };
+/** Alto aproximado de una fila cerrada: para acercar la vista al pilar elegido en Inicio. */
+const ALTO_FILA = 65;
 
-/** Ficha de empresa: precio frente a valor, las 7 métricas clave y las que el usuario añada. */
-export function Detalle({ ticker, s, tema, volver, abrir }: {
-  ticker: string; s: Estilos; tema: Tema; volver: () => void; abrir: (t: string) => void;
+/**
+ * Ficha de empresa en tres niveles: el veredicto y los 7 pilares a la vista; el gráfico y las métricas
+ * relacionadas al abrir un pilar; y el resto (valor, PER, análisis, empresa, simulador) en apartados cerrados.
+ */
+export function Detalle({ ticker, pilar, s, tema, volver, abrir }: {
+  ticker: string; pilar?: string | null; s: Estilos; tema: Tema; volver: () => void; abrir: (t: string) => void;
 }) {
   const { registrarVista } = useConfig();
   const [tambien, setTambien] = useState<Resumen[]>([]);
@@ -78,264 +76,191 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
     AsyncStorage.setItem(CLAVE_GUARDADO, JSON.stringify(ids)).catch(() => {});
   };
 
-  const [anios, setAnios] = useState<PeriodoMetricas>(PERIODO_POR_DEFECTO);
-  useEffect(() => {
-    AsyncStorage.getItem(CLAVE_PERIODO).then((g) => {
-      const n = Number(g);
-      if ((PERIODOS_METRICAS as readonly number[]).includes(n)) setAnios(n as PeriodoMetricas);
-    }).catch(() => {});
-  }, []);
-  const elegirPeriodo = (a: PeriodoMetricas) => { setAnios(a); uso("metricas_periodo", { anios: a }); AsyncStorage.setItem(CLAVE_PERIODO, String(a)).catch(() => {}); };
-
-  const [vista, setVista] = useState<VistaMetricas>(VISTA_POR_DEFECTO);
+  const periodo = usePeriodo();
+  const [abiertaExtra, setAbiertaExtra] = useState<string | null>(null);
   const [orden, setOrden] = useState<string[]>([]);
   const [ordenando, setOrdenando] = useState(false);
   useEffect(() => {
-    AsyncStorage.getItem(CLAVE_VISTA).then((g) => { if (g === "anual" || g === "trimestral") setVista(g); }).catch(() => {});
     AsyncStorage.getItem(CLAVE_ORDEN).then((g) => {
       const ids = g ? JSON.parse(g) : null;
       if (Array.isArray(ids)) setOrden(ids.filter((id: unknown) => typeof id === "string"));
     }).catch(() => {});
   }, []);
-  const elegirVista = (v: VistaMetricas) => { setVista(v); uso("metricas_vista", { vista: v }); AsyncStorage.setItem(CLAVE_VISTA, v).catch(() => {}); };
-  const visibles = ordenar([...PRINCIPALES.map((m) => m.id), ...extra], orden);
+  const visibles = ordenar(extra, orden);
   const moverMetrica = (id: string, paso: -1 | 1) => {
     const nuevo = mover(visibles, id, paso);
     setOrden(nuevo);
     AsyncStorage.setItem(CLAVE_ORDEN, JSON.stringify(nuevo)).catch(() => {});
   };
 
+  // Desde un pilar de Inicio: ya abierto y a la vista.
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const acercado = useRef(false);
+  const acercar = (y: number) => {
+    const i = PILARES.findIndex((p) => p.metrica.id === pilar);
+    if (i < 0 || acercado.current) return;
+    acercado.current = true;
+    scroll.current?.scrollTo({ y: Math.max(0, y + i * ALTO_FILA - 90), animated: false });
+  };
+
   const sec = sectorDe(f?.sector);
   const ctx: Contexto | null = f ? { trimestres: f.trimestres, precio: f.precio } : null;
-  const serieDe = (m: Metrica) => serieMetrica(m, f!.trimestres, anios, { precios: f!.precios, precio: f!.precio, vista });
   const ultimo = f?.trimestres.at(-1);
   const caida = f ? caidaDesdeMaximo(f.precios, f.precio) : null;
+  const nombre = f ? nombreCorto(f.nombre) : "";
+  const per = f?.perActual ?? null;
+  const perForward = f?.adelante?.per ?? null;
 
   return (
     <SafeAreaView style={s.pantalla} edges={["top"]}>
-      <ScrollView contentContainerStyle={s.contenido}>
-        {error && (
-          <>
-            <Pressable onPress={volver} accessibilityRole="button"><Text style={[s.uiB, s.enlace, { fontSize: 15 }]}>‹ Volver</Text></Pressable>
-            <Text style={[s.ui, { color: tema.down }]}>{error}</Text>
-          </>
-        )}
+      <ScrollView ref={scroll} contentContainerStyle={[s.contenido, { maxWidth: 760, gap: 0 }]}>
+        <Pressable onPress={volver} accessibilityRole="button" accessibilityLabel="Volver" hitSlop={8}
+          style={({ pressed }) => [{ alignSelf: "flex-start", marginLeft: -10, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+            pressed && { opacity: 0.6 }]}>
+          <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={tema.fg} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <Path d="M15 5l-7 7 7 7" />
+          </Svg>
+        </Pressable>
+        {error && <Text style={[s.ui, { color: tema.down }]}>{error}</Text>}
         {!f && !error && <ActivityIndicator color={tema.link} style={{ marginTop: 40 }} />}
 
         {f && ctx && (
           <>
-            {/* Cabecera tipo panel: degradado del tono de la empresa, logo, etiquetas y precio */}
-            <View style={{ marginHorizontal: -16, marginTop: -16, backgroundColor: tema.bg2, borderBottomLeftRadius: 28,
-              borderBottomRightRadius: 28, borderWidth: 1, borderTopWidth: 0, borderColor: tema.line, overflow: "hidden" }}>
-              <View style={{ height: 130, backgroundColor: colorSector(f.sector) }}>
-                <Pressable onPress={volver} accessibilityRole="button" accessibilityLabel="Volver"
-                  style={{ position: "absolute", left: 12, top: 12, width: 40, height: 40, borderRadius: 20,
-                    backgroundColor: "rgba(7,8,12,0.5)", alignItems: "center", justifyContent: "center" }}>
-                  <Text style={{ color: "#FFFFFF", fontSize: 22, lineHeight: 24, marginTop: -2 }}>‹</Text>
-                </Pressable>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 4 }}>
+              <Logo ticker={f.ticker} sector={f.sector} size={44} s={s} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text accessibilityRole="header" style={[s.uiB, { fontSize: 19 }]} numberOfLines={1}>{nombre}</Text>
+                <Text style={[s.ui, s.muted, { fontSize: 13.5 }]}>{f.ticker} · {sec.nombre}</Text>
               </View>
-              <View style={{ paddingHorizontal: 20, paddingBottom: 20, marginTop: -48, gap: 4 }}>
-                <Logo ticker={f.ticker} sector={f.sector} size={92} s={s} />
-                <Text style={{ fontFamily: fuentes.head, fontSize: 36, color: tema.fg, letterSpacing: -1.2, marginTop: 12 }} numberOfLines={2}>
-                  {nombreCorto(f.nombre)}{" "}
-                  <Text style={{ fontFamily: fuentes.headMedio, fontSize: 30, color: tema.muted, letterSpacing: -0.6 }}>({f.ticker})</Text>
-                </Text>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 2, marginTop: 4 }}>
-                  <Text style={[s.ui, s.muted, { fontSize: 13 }]}>Sector <Text style={[s.uiB, { color: tema.fg }]}>{sec.nombre}</Text></Text>
-                  {f.industria && (
-                    <Text style={[s.ui, s.muted, { fontSize: 13 }]}>Industria <Text style={[s.uiB, { color: tema.fg }]}>{f.industria}</Text></Text>
-                  )}
-                </View>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-                  {[...(f.indice ? [[f.indice, false]] : []),
-                    ...(f.analisis.sugerida ? [["Idea prudente", true]] : [])].map(([t, cy]) => (
-                    <View key={t as string} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1,
-                      borderColor: cy ? tema.accent : tema.line, backgroundColor: tema.card }}>
-                      <Text style={[s.ui, { fontSize: 12.5, color: cy ? tema.accent : tema.muted }]}>{t as string}</Text>
-                    </View>
-                  ))}
-                </View>
-                <View style={{ flexDirection: "row", alignItems: "baseline", gap: 12, marginTop: 16, flexWrap: "wrap" }}>
-                  <Text style={{ fontFamily: fuentes.headMedio, fontSize: tamano(f.precio) + 16, color: tema.fg, letterSpacing: -1 }}>
-                    {f.precio ? dinero(f.precio) : "—"}
+            </View>
+
+            {/* Lo primero: el veredicto. */}
+            <Text style={{ fontFamily: fuentes.head, fontSize: 44, lineHeight: 50, letterSpacing: -1, marginTop: 18,
+              color: f.estado === "barata" ? tema.good : f.estado === "cara" ? tema.down : tema.fg }}>
+              {f.precio && f.valor && f.estado ? `${ETIQUETA[f.estado]} ${diferencia(f.precio, f.valor)}` : f.precio ? dinero(f.precio) : "Sin precio"}
+            </Text>
+            {f.precio && f.valor ? (
+              <Text style={[s.ui, s.muted, { fontSize: 16, lineHeight: 24, marginTop: 4 }]}>
+                Cuesta <Text style={[s.uiB, { color: tema.fg }]}>{dinero(f.precio)}</Text> y sus resultados valen{" "}
+                <Text style={[s.uiB, { color: tema.fg }]}>{dinero(f.valor)}</Text>.{" "}
+                <Text onPress={() => setFormula(true)} accessibilityRole="button" style={[s.uiB, { color: tema.link }]}>¿Cómo se calcula?</Text>
+              </Text>
+            ) : (
+              <Text style={[s.ui, s.muted, { fontSize: 15, lineHeight: 22, marginTop: 4 }]}>{f.precio ? "Es su precio de hoy, sin valor estimado. " : ""}{f.sinModelo ?? "Todavía no podemos estimar su valor."}</Text>
+            )}
+
+            <View onLayout={(ev) => acercar(ev.nativeEvent.layout.y)} style={{ marginTop: 30 }}>
+              <Text accessibilityRole="header" style={[s.hd, { fontSize: 24, marginBottom: 6 }]}>Los 7 pilares</Text>
+              <Pilares f={f} s={s} tema={tema} periodo={periodo} inicial={pilar} />
+            </View>
+
+            {sesion.yo && (
+              <View style={{ marginTop: 22 }}>
+                <Pressable onPress={() => setListas(true)} accessibilityRole="button"
+                  style={({ pressed }) => [{ height: 48, borderRadius: 999, alignItems: "center", justifyContent: "center",
+                    backgroundColor: enListas.length ? tema.good : tema.acc }, pressed && { transform: [{ scale: 0.97 }] }]}>
+                  <Text style={[s.uiB, { fontSize: 15, color: tema.onAcc }]} numberOfLines={1}>
+                    {enListas.length ? `Guardada en ${enListas.length === 1 ? `«${enListas[0].nombre}»` : `${enListas.length} listas`}` : "Guardar en lista"}
                   </Text>
-                  {typeof f.cambio1a === "number" && (
-                    <Text style={[s.uiB, { fontSize: 15, color: f.cambio1a >= 0 ? tema.good : tema.down }]}>
-                      {porcentajeConSigno(f.cambio1a, 0)} en el año
-                    </Text>
-                  )}
-                </View>
-                {caida && (
-                  <Text style={[s.ui, { fontSize: 14, color: tema.muted }]}>
-                    {caida.caida < -0.005 ? (
-                      <>Caída desde máximos: <Text style={[s.uiB, { color: caida.caida <= -0.2 ? tema.down : tema.fg }]}>{porcentajeConSigno(caida.caida, 0)}</Text>
-                        {" "}(máximo de {dinero(caida.maximo)} el {fechaCorta(caida.fecha)})</>
-                    ) : <Text style={[s.uiB, { color: tema.good }]}>En máximos de los últimos 10 años</Text>}
-                  </Text>
-                )}
-                <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
-                  {[["Valor estimado", f.valor ? dinero(f.valor) : "—", tema.fg],
-                    ["Frente a su valor", f.precio && f.valor && f.estado ? `${ETIQUETA[f.estado]} ${diferencia(f.precio, f.valor)}` : "—",
-                      f.estado === "barata" ? tema.good : f.estado === "cara" ? tema.down : tema.fg]].map(([k, v, col], i) => (
-                    <View key={k} style={{ flex: 1, borderRadius: 16, padding: 12, backgroundColor: tema.card, borderWidth: 1, borderColor: tema.line }}>
-                      <Text style={[s.ui, s.muted, { fontSize: 12 }]}>{k}</Text>
-                      <Text style={{ fontFamily: fuentes.headMedio, fontSize: 19, color: col }} numberOfLines={1} adjustsFontSizeToFit>{v}</Text>
-                      {i === 0 && (
-                        <Pressable onPress={() => setFormula(true)} accessibilityRole="button" accessibilityLabel="Ver cómo se calcula el valor estimado"
-                          style={({ pressed }) => [{ marginTop: 6, alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5 }, pressed && { opacity: 0.6 }]}>
-                          <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: tema.link, alignItems: "center", justifyContent: "center" }}>
-                            <Text style={[s.uiB, { fontSize: 10, lineHeight: 12, color: tema.link }]}>i</Text>
-                          </View>
-                          <Text style={[s.uiB, { fontSize: 12.5, color: tema.link }]}>¿Cómo se calcula?</Text>
-                        </Pressable>
-                      )}
-                    </View>
-                  ))}
-                </View>
-                <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
-                  {[["PER", "últimos 12 meses", f.perActual ?? null, f.perActual === null ? "Con pérdidas" : "—"],
-                    ["PER forward", f.adelante?.analistas ? `próximos 12 meses · ${f.adelante.analistas} analistas` : "próximos 12 meses",
-                      f.adelante?.per ?? null, f.adelante && f.adelante.per === null ? "Pérdidas esperadas" : "Sin estimación"]].map(([k, sub, v, vacio]) => (
-                    <View key={k as string} style={{ flex: 1, borderRadius: 16, padding: 12, backgroundColor: tema.card, borderWidth: 1, borderColor: tema.line }}>
-                      <Text style={[s.ui, s.muted, { fontSize: 12 }]}>{k as string}</Text>
-                      <Text style={{ fontFamily: fuentes.headMedio, fontSize: 19, color: typeof v === "number" ? tema.fg : tema.muted }} numberOfLines={1} adjustsFontSizeToFit>
-                        {typeof v === "number" ? mostrar(v, "veces") : vacio as string}
-                      </Text>
-                      <Text style={[s.ui, s.muted, { fontSize: 11 }]} numberOfLines={2}>{sub as string}</Text>
-                    </View>
-                  ))}
-                </View>
-                {f.proximosResultados && (() => {
-                  const dias = Math.round((Date.parse(`${f.proximosResultados.fecha}T12:00:00Z`) - Date.now()) / 86_400_000);
-                  return (
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10, borderRadius: 16, padding: 12,
-                      backgroundColor: tema.card, borderWidth: 1, borderColor: tema.line }}>
-                      <Text style={{ fontSize: 18 }} accessibilityElementsHidden importantForAccessibility="no">📅</Text>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[s.ui, s.muted, { fontSize: 12 }]}>Próxima presentación de resultados</Text>
-                        <Text style={[s.uiB, { fontSize: 15 }]}>
-                          {fechaCorta(f.proximosResultados.fecha)}
-                          <Text style={[s.ui, s.muted, { fontSize: 13 }]}>
-                            {dias <= 0 ? " · hoy" : dias === 1 ? " · mañana" : ` · en ${dias} días`}
-                            {f.proximosResultados.estimada ? " (fecha estimada)" : ""}
-                          </Text>
-                        </Text>
-                      </View>
-                    </View>
-                  );
-                })()}
-                {!f.valor && <Text style={[s.ui, s.muted, { fontSize: 13.5, marginTop: 8 }]}>{f.sinModelo ?? "Todavía no podemos estimar su valor."}</Text>}
-                {sesion.yo && (
-                  <Pressable onPress={() => setListas(true)} accessibilityRole="button"
-                    style={({ pressed }) => [{ marginTop: 16, height: 48, borderRadius: 999, alignItems: "center", justifyContent: "center",
-                      backgroundColor: enListas.length ? tema.good : tema.acc }, pressed && { transform: [{ scale: 0.97 }] }]}>
-                    <Text style={[s.uiB, { fontSize: 15, color: enListas.length ? "#04221A" : tema.onAcc }]} numberOfLines={1}>
-                      {enListas.length ? `✓ En ${enListas.length === 1 ? `«${enListas[0].nombre}»` : `${enListas.length} listas`}` : "+ Guardar en lista"}
-                    </Text>
-                  </Pressable>
-                )}
+                </Pressable>
                 <BotonObjetivo s={s} tema={tema} ticker={f.ticker} precioActual={f.precio} />
               </View>
-            </View>
+            )}
 
-            <GraficoValor s={s} tema={tema} ticker={f.ticker} sector={f.sector} trimestres={f.trimestres} precios={f.precios}
-              precio={f.precio} />
-            <GraficoPer s={s} tema={tema} ticker={f.ticker} trimestres={f.trimestres} precios={f.precios} precio={f.precio} />
-            <TablaProyecciones f={f} s={s} tema={tema} />
-
-            <View style={[s.metrica, { gap: 6 }, f.analisis.sugerida && { borderColor: tema.mint, borderWidth: 2 }]}>
-              <View style={[s.fila, { alignItems: "center" }]}>
-                <Text style={[s.hd, { fontSize: 16 }]}>Análisis prudente</Text>
-                <Text style={[s.mono, { fontSize: 12.5 }]}>Calidad {f.analisis.calidad}/100</Text>
-              </View>
-              <Text style={[s.uiB, { fontSize: 14.5 }]}>{f.analisis.motivo}</Text>
-              {f.analisis.precioCompra && (
-                <Text style={[s.ui, { fontSize: 14 }]}>
-                  Precio de compra prudente: <Text style={s.uiB}>{dinero(f.analisis.precioCompra)}</Text>
-                  <Text style={s.muted}> (valor estimado − {Math.round(TIPOS[f.analisis.tipo].margen * 100)} %)</Text>
+            <Text accessibilityRole="header" style={[s.hd, { fontSize: 24, marginTop: 40, marginBottom: 6 }]}>Más sobre {nombre}</Text>
+            <Apartado s={s} tema={tema} ticker={f.ticker} primero titulo="Precio y valor en el tiempo"
+              pista={typeof f.cambio1a === "number" ? `El precio cambió ${porcentajeConSigno(f.cambio1a, 0)} en el año` : undefined}>
+              {caida && (
+                <Text style={[s.ui, s.muted, { fontSize: 14 }]}>
+                  {caida.caida < -0.005
+                    ? `Está ${porcentajeConSigno(caida.caida, 0)} desde su máximo de ${dinero(caida.maximo)}, el ${fechaCorta(caida.fecha)}.`
+                    : "Está en máximos de los últimos 10 años."}
                 </Text>
               )}
-              {f.razones.map((r) => (
-                <Text key={r} style={[s.ui, s.muted, { fontSize: 12.5 }]}><Text style={{ color: tema.good }}>✓ </Text>{r}</Text>
-              ))}
-              {f.alertas.map((r) => (
-                <Text key={r} style={[s.ui, s.muted, { fontSize: 12.5 }]}><Text style={{ color: tema.down }}>! </Text>{r}</Text>
-              ))}
-            </View>
-
-            {tambien.length > 0 && (
-              <>
-                <Cabecera s={s} titulo={`Quienes vieron ${nombreCorto(f.nombre)} también vieron`} extra="últimos 30 días" />
-                <Rejilla s={s} tema={tema} empresas={tambien.slice(0, 4)} abrir={abrir} />
-              </>
-            )}
-
-            <SobreEmpresa s={s} tema={tema} nombre={nombreCorto(f.nombre)} perfil={f.perfil} clave={f.clave} industria={f.industria} />
-
-            <Cabecera s={s} titulo="Métricas clave" extra="últimos 12 meses" />
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-              {PERIODOS_METRICAS.filter((a) => a <= 2 || a <= Math.ceil(f.trimestres.length / 4)).map((a) => {
-                const on = anios === a;
-                return (
-                  <Pressable key={a} onPress={() => elegirPeriodo(a)} accessibilityRole="button" accessibilityState={{ selected: on }}
-                    style={[s.chip, on && s.chipOn, { paddingHorizontal: 10, paddingVertical: 5 }]}>
-                    <Text style={[s.uiB, { fontSize: 12.5, color: on ? tema.onAcc : tema.fg }]}>{a} {a === 1 ? "año" : "años"}</Text>
-                  </Pressable>
-                );
-              })}
-              <View style={{ width: 1, height: 20, backgroundColor: tema.line, marginHorizontal: 4 }} />
-              {(["anual", "trimestral"] as const).map((v) => {
-                const on = vista === v;
-                return (
-                  <Pressable key={v} onPress={() => elegirVista(v)} accessibilityRole="button" accessibilityState={{ selected: on }}
-                    style={[s.chip, on && s.chipOn, { paddingHorizontal: 10, paddingVertical: 5 }]}>
-                    <Text style={[s.uiB, { fontSize: 12.5, color: on ? tema.onAcc : tema.fg }]}>{v === "anual" ? "Anual" : "Trimestral"}</Text>
-                  </Pressable>
-                );
-              })}
-              <Pressable onPress={() => { if (!ordenando) uso("metricas_ordenar"); setOrdenando(!ordenando); }} accessibilityRole="button" accessibilityState={{ selected: ordenando }}
-                style={({ pressed }) => [{ marginLeft: "auto", paddingVertical: 5 }, pressed && { opacity: 0.6 }]}>
-                <Text style={[s.uiB, { fontSize: 13, color: tema.link }]}>{ordenando ? "Listo" : "↕ Ordenar"}</Text>
-              </Pressable>
-            </View>
-            {ordenando && (
-              <Text style={[s.ui, s.muted, { fontSize: 12.5 }]}>Sube o baja cada métrica. El orden queda guardado en este dispositivo.</Text>
-            )}
-            {visibles.map((id) => porId(id)).filter((m): m is Metrica => !!m).map((m, i, todas) => (
-              <TarjetaMetrica key={m.id} m={m} ctx={ctx} s={s} tema={tema} serieDe={serieDe} anios={anios}
-                onQuitar={extra.includes(m.id) ? () => alternar(m.id) : undefined}
-                orden={ordenando ? { subir: i > 0 ? () => moverMetrica(m.id, -1) : undefined,
-                  bajar: i < todas.length - 1 ? () => moverMetrica(m.id, 1) : undefined } : undefined} />
-            ))}
-            <Pressable style={({ pressed }) => [s.agregar, pressed && { opacity: 0.7 }]} onPress={() => setSelector(true)}
-              accessibilityRole="button">
-              <Text style={[s.uiB, { color: tema.link, fontSize: 15 }]}>+ Agregar métricas</Text>
-            </Pressable>
-
-            {f.consenso && <BloqueConsenso c={f.consenso} perForward={f.adelante?.per ?? null} s={s} tema={tema} />}
-
-            {ultimo && (
-              <Text style={[s.ui, s.muted, { fontSize: 11 }]}>Último trimestre reportado: cierre del {fechaCorta(ultimo.periodo)}.</Text>
-            )}
-            {f.valoracion && (
-              <Text style={[s.ui, s.muted, { fontSize: 11 }]}>
-                Supuestos: crecimiento {porcentaje(f.valoracion.supuestos.crecimiento)} anual · rentabilidad exigida{" "}
-                {porcentaje(f.valoracion.supuestos.descuento)} · recompra neta {porcentaje(f.valoracion.supuestos.recompraNeta)}.
+              <GraficoValor s={s} tema={tema} ticker={f.ticker} sector={f.sector} trimestres={f.trimestres} precios={f.precios} precio={f.precio} />
+              {f.valoracion && (
+                <Text style={[s.ui, s.muted, { fontSize: 12.5, lineHeight: 18 }]}>
+                  Supuestos: crecimiento {porcentaje(f.valoracion.supuestos.crecimiento)} anual · rentabilidad exigida{" "}
+                  {porcentaje(f.valoracion.supuestos.descuento)} · recompra neta {porcentaje(f.valoracion.supuestos.recompraNeta)}.
+                </Text>
+              )}
+            </Apartado>
+            <Apartado s={s} tema={tema} ticker={f.ticker} titulo="PER y proyecciones"
+              pista={`${per !== null ? `PER ${mostrar(per, "veces")}` : f.perActual === null ? "Con pérdidas" : "PER sin datos"} · ${perForward !== null ? `${mostrar(perForward, "veces")} esperado a 12 meses` : f.adelante ? "se esperan pérdidas" : "sin estimación de analistas"}`}>
+              <GraficoPer s={s} tema={tema} ticker={f.ticker} trimestres={f.trimestres} precios={f.precios} precio={f.precio} />
+              <TablaProyecciones f={f} s={s} tema={tema} />
+              {f.consenso && <BloqueConsenso c={f.consenso} perForward={perForward} s={s} tema={tema} />}
+            </Apartado>
+            <Apartado s={s} tema={tema} ticker={f.ticker} titulo="Análisis prudente"
+              pista={`Calidad ${f.analisis.calidad}/100${f.analisis.sugerida ? " · idea prudente" : ""}`}>
+              <View style={[s.metrica, { gap: 6 }, f.analisis.sugerida && { borderColor: tema.mint, borderWidth: 2 }]}>
+                <Text style={[s.uiB, { fontSize: 14.5 }]}>{f.analisis.motivo}</Text>
+                {f.analisis.precioCompra && (
+                  <Text style={[s.ui, { fontSize: 14 }]}>
+                    Precio de compra prudente: <Text style={s.uiB}>{dinero(f.analisis.precioCompra)}</Text>
+                    <Text style={s.muted}> (valor estimado − {Math.round(TIPOS[f.analisis.tipo].margen * 100)} %)</Text>
+                  </Text>
+                )}
+                {f.razones.map((r) => (
+                  <Text key={r} style={[s.ui, s.muted, { fontSize: 12.5 }]}><Text style={{ color: tema.good }}>✓ </Text>{r}</Text>
+                ))}
+                {f.alertas.map((r) => (
+                  <Text key={r} style={[s.ui, s.muted, { fontSize: 12.5 }]}><Text style={{ color: tema.down }}>! </Text>{r}</Text>
+                ))}
+              </View>
+            </Apartado>
+            <Apartado s={s} tema={tema} ticker={f.ticker} titulo="Sobre la empresa"
+              pista={f.proximosResultados
+                ? `Próximos resultados: ${fechaCorta(f.proximosResultados.fecha)}${f.proximosResultados.estimada ? " (fecha estimada)" : ""}`
+                : f.industria ?? sec.nombre}>
+              <SobreEmpresa s={s} tema={tema} nombre={nombre} perfil={f.perfil} clave={f.clave} industria={f.industria} />
+              <Text style={[s.ui, s.muted, { fontSize: 12.5 }]}>
+                {f.indice ? `Índice o bolsa: ${f.indice}. ` : ""}{ultimo ? `Último trimestre reportado: cierre del ${fechaCorta(ultimo.periodo)}.` : ""}
               </Text>
+            </Apartado>
+            <Apartado s={s} tema={tema} ticker={f.ticker} titulo="Tus métricas"
+              pista={extra.length ? `${extra.length} ${extra.length === 1 ? "añadida" : "añadidas"}` : `Elige entre ${ADICIONALES.length} para tenerlas a mano`}>
+              {visibles.length > 0 && (
+                <View>
+                  {visibles.map((id) => porId(id)).filter((m): m is Metrica => !!m).map((m, i, todas) => (
+                    <FilaMetrica key={m.id} m={m} f={f} s={s} tema={tema} periodo={periodo} menor primera={i === 0}
+                      abierta={abiertaExtra === m.id} alternar={() => setAbiertaExtra(abiertaExtra === m.id ? null : m.id)}
+                      onQuitar={() => alternar(m.id)}
+                      orden={ordenando ? { subir: i > 0 ? () => moverMetrica(m.id, -1) : undefined,
+                        bajar: i < todas.length - 1 ? () => moverMetrica(m.id, 1) : undefined } : undefined} />
+                  ))}
+                </View>
+              )}
+              <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 18 }}>
+                <Pressable style={({ pressed }) => [s.chip, pressed && { opacity: 0.7 }]} onPress={() => setSelector(true)} accessibilityRole="button">
+                  <Text style={[s.uiB, { fontSize: 14 }]}>Agregar métricas</Text>
+                </Pressable>
+                {(visibles.length > 1 || ordenando) && (
+                  <Pressable hitSlop={8} onPress={() => { if (!ordenando) uso("metricas_ordenar"); setOrdenando(!ordenando); }} accessibilityRole="button">
+                    <Text style={[s.uiB, { fontSize: 14, color: tema.link }]}>{ordenando ? "Listo" : "Ordenar"}</Text>
+                  </Pressable>
+                )}
+              </View>
+            </Apartado>
+            <Apartado s={s} tema={tema} ticker={f.ticker} titulo="Probar una inversión" pista="Con dinero ficticio, desde hoy o desde el pasado">
+              <PanelSimular s={s} tema={tema} ticker={f.ticker} nombre={nombre} precio={f.precio} />
+              <MaquinaTiempo s={s} tema={tema} ticker={f.ticker} nombre={nombre} />
+            </Apartado>
+            {tambien.length > 0 && (
+              <Apartado s={s} tema={tema} ticker={f.ticker} titulo="Otras empresas que miraron" pista={`Quienes vieron ${nombre}, últimos 30 días`}>
+                <Rejilla s={s} tema={tema} empresas={tambien.slice(0, 4)} abrir={abrir} />
+              </Apartado>
             )}
-
-            <PanelSimular s={s} tema={tema} ticker={f.ticker} nombre={nombreCorto(f.nombre)} precio={f.precio} />
-            <MaquinaTiempo s={s} tema={tema} ticker={f.ticker} nombre={nombreCorto(f.nombre)} />
           </>
         )}
       </ScrollView>
 
       {f && (
-        <Formula s={s} tema={tema} visible={formula} cerrar={() => setFormula(false)} nombre={nombreCorto(f.nombre)}
+        <Formula s={s} tema={tema} visible={formula} cerrar={() => setFormula(false)} nombre={nombre}
           trimestres={f.trimestres} valoracion={f.valoracion} precio={f.precio} />
       )}
       {f && sesion.yo && (
-        <ModalListas s={s} tema={tema} visible={listas} cerrar={() => setListas(false)} ticker={f.ticker} nombre={nombreCorto(f.nombre)} />
+        <ModalListas s={s} tema={tema} visible={listas} cerrar={() => setListas(false)} ticker={f.ticker} nombre={nombre} />
       )}
 
       <Modal visible={selector} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSelector(false)}>
@@ -371,127 +296,6 @@ export function Detalle({ ticker, s, tema, volver, abrir }: {
         </SafeAreaView>
       </Modal>
     </SafeAreaView>
-  );
-}
-
-function Cabecera({ s, titulo, extra }: { s: Estilos; titulo: string; extra: string }) {
-  return (
-    <View style={[s.fila, { alignItems: "baseline", marginTop: 6 }]}>
-      <Text style={[s.uiB, { fontSize: 16 }]}>{titulo}</Text>
-      <Text style={[s.ui, s.muted, { fontSize: 12 }]}>{extra}</Text>
-    </View>
-  );
-}
-
-function TarjetaMetrica({ m, ctx, s, tema, serieDe, anios, onQuitar, orden }: {
-  m: Metrica; ctx: Contexto; s: Estilos; tema: Tema; serieDe: (m: Metrica) => ReturnType<typeof serieMetrica>;
-  anios: PeriodoMetricas; onQuitar?: () => void;
-  /** Modo ordenar: botones para subir y bajar la tarjeta. */
-  orden?: { subir?: () => void; bajar?: () => void };
-}) {
-  const valor = m.valor(ctx);
-  const s0 = serieDe(m);
-  const puntos = s0.puntos.some((p) => p.valor !== null) ? s0.puntos : [];
-  const cambio = s0.cambio;
-  const [comparar, setComparar] = useState<Metrica | null>(null);
-  const [eligiendo, setEligiendo] = useState(false);
-  const otra = comparar ? serieDe(comparar).puntos : null;
-  const flecha = (texto: string, accion: (() => void) | undefined, etiqueta: string) => (
-    <Pressable onPress={accion} disabled={!accion} accessibilityRole="button" accessibilityLabel={etiqueta}
-      style={({ pressed }) => [{ width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: tema.line,
-        alignItems: "center", justifyContent: "center", opacity: accion ? 1 : 0.3 }, pressed && { opacity: 0.6 }]}>
-      <Text style={[s.uiB, { fontSize: 15, color: tema.fg }]}>{texto}</Text>
-    </Pressable>
-  );
-  return (
-    <View style={s.metrica}>
-      <View style={[s.fila, { alignItems: "center" }]}>
-        <Text style={[s.ui, s.muted, { fontSize: 13 }]}>{m.nombre}</Text>
-        {orden && (
-          <View style={{ flexDirection: "row", gap: 6 }}>
-            {flecha("↑", orden.subir, `Subir ${m.nombre}`)}
-            {flecha("↓", orden.bajar, `Bajar ${m.nombre}`)}
-          </View>
-        )}
-        {!orden && onQuitar && (
-          <Pressable style={s.quitar} onPress={onQuitar} accessibilityRole="button" accessibilityLabel={`Quitar ${m.nombre}`}>
-            <Text style={[s.uiB, s.muted, { fontSize: 15 }]}>×</Text>
-          </Pressable>
-        )}
-      </View>
-      {valor === null
-        ? <Text style={[s.ui, s.muted, { fontSize: 16, paddingVertical: 4 }]}>No lo informa</Text>
-        : <Text style={[s.hd, { fontSize: 24 }]}>{mostrar(valor, m.formato)}</Text>}
-      <Text style={[s.ui, s.muted, { fontSize: 12.5, lineHeight: 17 }]}>{m.descripcion}</Text>
-      {cambio !== null && puntos.length > 1 && (
-        <Text style={[s.uiB, { fontSize: 12.5, color: (cambio >= 0) !== !!m.menosEsMejor ? tema.good : tema.down }]}>
-          {porcentajeConSigno(cambio, Math.abs(cambio) >= 1 ? 0 : 1)} en {anios} {anios === 1 ? "año" : "años"}
-        </Text>
-      )}
-      {puntos.length > 1 && <Linea puntos={puntos} m={m} s={s} tema={tema} anual={s0.modo === "anual"}
-        otra={comparar && otra ? { m: comparar, puntos: otra } : undefined} />}
-      {puntos.length > 1 && !orden && (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-          {comparar ? (
-            <>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: tema.link }} />
-                <Text style={[s.ui, s.muted, { fontSize: 12 }]}>{m.nombre}</Text>
-                <View style={{ width: 14, height: 0, borderTopWidth: 2, borderStyle: "dashed", borderColor: tema.fg, marginLeft: 6 }} />
-                <Text style={[s.ui, s.muted, { fontSize: 12 }]}>{comparar.nombre}</Text>
-              </View>
-              <Pressable onPress={() => setComparar(null)} accessibilityRole="button" style={{ marginLeft: "auto" }}>
-                <Text style={[s.uiB, { fontSize: 12.5, color: tema.link }]}>Quitar comparación</Text>
-              </Pressable>
-            </>
-          ) : (
-            <Pressable onPress={() => setEligiendo(!eligiendo)} accessibilityRole="button" accessibilityState={{ expanded: eligiendo }}>
-              <Text style={[s.uiB, { fontSize: 12.5, color: tema.link }]}>{eligiendo ? "Cerrar" : "+ Comparar con…"}</Text>
-            </Pressable>
-          )}
-        </View>
-      )}
-      {eligiendo && !comparar && (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-          {comparables(m).map((o) => (
-            <Pressable key={o.id} onPress={() => { setComparar(o); setEligiendo(false); uso("metrica_comparar", { metrica: m.id, con: o.id }); }} accessibilityRole="button"
-              style={[s.chip, { paddingHorizontal: 10, paddingVertical: 5 }]}>
-              <Text style={[s.ui, { fontSize: 12.5, color: tema.fg }]}>{o.nombre}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-    </View>
-  );
-}
-
-/** Etiquetas del eje vertical según el formato de la métrica. */
-function ejeMetrica(f: Formato) {
-  return (v: number, paso: number) => {
-    const d = divisaActual();
-    if (f === "porcentaje") return textoEje(v * 100, paso * 100, "", " %");
-    if (f === "veces") return textoEje(v, paso, "", "x");
-    if (f === "acciones") return textoEje(v, paso);
-    return textoEje(v * d.porUsd, paso * d.porUsd, d.simbolo);
-  };
-}
-
-/** Gráfico de la métrica por trimestre o por año, con ejes y cursor. */
-function Linea({ puntos, m, s, tema, anual, otra }: {
-  puntos: PuntoMetrica[]; m: Metrica; s: Estilos; tema: Tema; anual: boolean;
-  /** Segunda métrica superpuesta (misma unidad), con los mismos periodos. */
-  otra?: { m: Metrica; puntos: PuntoMetrica[] };
-}) {
-  return (
-    <View style={{ marginTop: 10 }}>
-      <Grafico s={s} tema={tema} tiempo={false} alto={170} puntos xs={puntos.map((_, i) => i)} etiquetas={puntos.map((p) => p.etiqueta)}
-        marcasX={puntos.map((p, i) => ({ i, texto: p.visible ? p.etiqueta : "" })).filter((x) => x.texto)}
-        series={[{ id: m.id, nombre: m.nombre, color: tema.link, valores: puntos.map((p) => p.valor), area: !otra },
-          ...(otra ? [{ id: otra.m.id, nombre: otra.m.nombre, color: tema.fg, punteada: true, valores: otra.puntos.map((p) => p.valor) }] : [])]}
-        desdeCero={[...puntos, ...(otra?.puntos ?? [])].some((p) => (p.valor ?? 0) < 0)}
-        formatoEje={ejeMetrica(m.formato)} formatoValor={(v) => mostrar(v, m.formato)}
-        descripcion={`${m.nombre} por ${anual ? "año" : "trimestre"}`} />
-    </View>
   );
 }
 

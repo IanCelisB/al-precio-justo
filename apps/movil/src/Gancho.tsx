@@ -19,12 +19,6 @@ const PRUEBA = [
   { ticker: "MELI", nombre: "MercadoLibre" }, { ticker: "MSFT", nombre: "Microsoft" },
 ];
 
-const PASOS: [string, string][] = [
-  ["Escribe la empresa", "por nombre o ticker."],
-  ["Mira el veredicto", "barata, justa o cara, y cuánto."],
-  ["Entiende el porqué", "la cuenta paso a paso, con sus números."],
-];
-
 export function Gancho({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abrir }) {
   const [q, setQ] = useState("");
   const [res, setRes] = useState<Resumen[] | null>(null);
@@ -55,19 +49,14 @@ export function Gancho({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abri
   const primera = () => { if (res?.[0]) abrirDesde(res[0].ticker, 1); };
 
   return (
-    <View style={{ gap: 14, paddingTop: 8, maxWidth: 760 }}>
-      <Text style={[s.ui, s.muted, { fontSize: 13 }]}>
-        <Text style={[s.uiB, { color: tema.fg }]}>Gratis</Text> · sin registrarte · ~1.000 empresas de la bolsa de EE. UU.
-      </Text>
+    <View style={{ gap: 18, maxWidth: 760 }}>
       <Text accessibilityRole="header" style={{ fontFamily: fuentes.head, color: tema.fg, fontSize: ancha ? 56 : 36,
         lineHeight: ancha ? 60 : 40, letterSpacing: -0.6 }}>
-        ¿Está cara o barata?{" "}
-        <Text style={{ fontFamily: fuentes.headMedio, fontStyle: "italic", color: tema.accent }}>Descúbrelo en 10 segundos.</Text>
+        ¿Está cara o barata?{"\n"}
+        <Text style={{ fontFamily: fuentes.headMedio, fontStyle: "italic", color: tema.accent }}>Míralo en 7 pilares.</Text>
       </Text>
       <Text style={[s.ui, s.muted, { fontSize: 16, lineHeight: 23 }]}>
-        Escribe una empresa y te decimos si su precio de hoy está{" "}
-        <Text style={[s.uiB, { color: tema.fg }]}>por encima o por debajo de lo que valen sus resultados</Text>, con los números que
-        ella misma reporta a la SEC.
+        Escribe una empresa y verás si su precio está por encima o por debajo de lo que valen sus resultados. Gratis y sin registrarte.
       </Text>
 
       <View style={[s.buscador, { borderColor: tema.fg, borderWidth: 2, borderRadius: 999, paddingVertical: 6, paddingRight: 6, paddingLeft: 16 }]}>
@@ -77,10 +66,10 @@ export function Gancho({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abri
         <TextInput nativeID="ph-buscador-inicio" value={q} onChangeText={setQ} placeholder={ancha ? "Escribe una empresa: Apple, KO…" : "Empresa o ticker"} placeholderTextColor={tema.muted}
           style={[s.entrada, { fontSize: 17, paddingVertical: 8 }, Platform.OS === "web" && ({ outlineStyle: "none" } as any)]} autoCorrect={false} autoCapitalize="none" returnKeyType="search"
           onSubmitEditing={primera} accessibilityLabel="Empresa o ticker" />
-        <Pressable onPress={primera} accessibilityRole="button" accessibilityLabel="Ver si está barata"
+        <Pressable onPress={primera} accessibilityRole="button" accessibilityLabel="Ver empresa"
           style={({ pressed }) => [{ height: 44, paddingHorizontal: ancha ? 20 : 14, borderRadius: 999, backgroundColor: tema.mint,
             justifyContent: "center" }, pressed && { transform: [{ scale: 0.96 }] }]}>
-          <Text style={[s.uiB, { color: tema.onMint, fontSize: 15 }]}>{ancha ? "Ver si está barata" : "Ver"}</Text>
+          <Text style={[s.uiB, { color: tema.onMint, fontSize: 15 }]}>{ancha ? "Ver empresa" : "Ver"}</Text>
         </Pressable>
       </View>
 
@@ -116,17 +105,6 @@ export function Gancho({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abri
           ))}
         </View>
       )}
-
-      <View style={{ flexDirection: ancha ? "row" : "column", gap: ancha ? 16 : 8, marginTop: 4 }}>
-        {PASOS.map(([t, d], k) => (
-          <View key={t} style={{ flex: ancha ? 1 : undefined, flexDirection: ancha ? "column" : "row", gap: ancha ? 2 : 10, alignItems: ancha ? "flex-start" : "baseline" }}>
-            <Text style={{ fontFamily: fuentes.head, fontSize: 22, color: tema.accent }}>{k + 1}</Text>
-            <Text style={[s.ui, s.muted, { fontSize: 13.5, lineHeight: 19, flexShrink: 1 }]}>
-              <Text style={[s.uiB, { color: tema.fg, fontSize: 14.5 }]}>{t} </Text>{d}
-            </Text>
-          </View>
-        ))}
-      </View>
     </View>
   );
 }

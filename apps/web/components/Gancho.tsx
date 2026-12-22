@@ -21,7 +21,7 @@ export const PRUEBA = [
  * Lo primero que ve la persona: qué resolvemos y en cuánto tiempo, y un solo paso para avanzar
  * (escribir una empresa). Sin registro: el primer resultado llega en un toque.
  */
-export function Gancho({ universo }: { universo?: number }) {
+export function Gancho() {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [res, setRes] = useState<Resumen[]>([]);
@@ -60,11 +60,9 @@ export function Gancho({ universo }: { universo?: number }) {
 
   return (
     <section className="gancho" aria-labelledby="gancho-titulo">
-      <span className="gancho-kicker"><b>Gratis</b> · sin registrarte · {universo ? `${universo.toLocaleString("es")} empresas` : "~1.000 empresas"} de la bolsa de EE. UU.</span>
-      <h1 id="gancho-titulo">¿Está cara o barata? <em>Descúbrelo en 10 segundos.</em></h1>
+      <h1 id="gancho-titulo">¿Está cara o barata? <em>Míralo en 7 pilares.</em></h1>
       <p className="gancho-sub">
-        Escribe una empresa y te decimos si su precio de hoy está <b>por encima o por debajo de lo que valen sus resultados</b>,
-        con los números que ella misma reporta a la SEC. Sin jerga y sin abrir un solo balance.
+        Escribe una empresa y verás si su precio está por encima o por debajo de lo que valen sus resultados. Gratis y sin registrarte.
       </p>
 
       <form className="gancho-buscar" role="search" onSubmit={enviar}>
@@ -74,7 +72,7 @@ export function Gancho({ universo }: { universo?: number }) {
             onFocus={() => setAbierta(true)} onBlur={() => setTimeout(() => setAbierta(false), 150)}
             placeholder="Escribe una empresa: Apple, Coca-Cola, NVDA…" aria-label="Empresa o ticker"
             role="combobox" aria-expanded={abierta && res.length > 0} aria-controls="gancho-lista" aria-autocomplete="list" />
-          <button type="submit" className="gancho-ir" aria-label="Ver si está barata"><span className="largo">Ver si está barata</span><span className="corto">Ver</span></button>
+          <button type="submit" className="gancho-ir" aria-label="Ver empresa"><span className="largo">Ver empresa</span><span className="corto">Ver</span></button>
         </label>
         {abierta && res.length > 0 && (
           <ul className="gancho-lista" id="gancho-lista" role="listbox">
@@ -97,12 +95,6 @@ export function Gancho({ universo }: { universo?: number }) {
         <span>Prueba con:</span>
         {PRUEBA.map((p) => <Link key={p.ticker} href={`/empresa/${p.ticker}`}>{p.nombre}</Link>)}
       </div>
-
-      <ol className="gancho-pasos">
-        <li><b>Escribe la empresa</b> por nombre o ticker.</li>
-        <li><b>Mira el veredicto</b> barata, justa o cara, y cuánto.</li>
-        <li><b>Entiende el porqué</b> la cuenta paso a paso, con sus números.</li>
-      </ol>
     </section>
   );
 }
