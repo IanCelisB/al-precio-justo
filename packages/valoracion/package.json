@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./formato": "./src/formato.ts",
     "./metricas": "./src/metricas.ts",
+    "./pilares": "./src/pilares.ts",
     "./sectores": "./src/sectores.ts",
     "./recomendaciones": "./src/recomendaciones.ts",
     "./simulador": "./src/simulador.ts",
