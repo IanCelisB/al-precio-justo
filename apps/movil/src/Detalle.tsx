@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -6,14 +6,13 @@ import Svg, { Path } from "react-native-svg";
 import { diferencia, ETIQUETA } from "@ancla/valoracion";
 import { caidaDesdeMaximo } from "@ancla/valoracion/ficha";
 import { peg, proyecciones } from "@ancla/valoracion/estimaciones";
-import { PILARES } from "@ancla/valoracion/pilares";
 import { uso } from "@ancla/valoracion/uso";
 import { fuentes } from "./tema";
 import { dinero, fechaCorta, nombreCorto, porcentaje, porcentajeConSigno } from "@ancla/valoracion/formato";
 import {
   ADICIONALES, CLAVE_GUARDADO, CLAVE_ORDEN, EXTRA_POR_DEFECTO, mostrar, mover, ordenar, porId, type Contexto, type Formato, type Metrica,
 } from "@ancla/valoracion/metricas";
-import { sectorDe } from "@ancla/valoracion/sectores";
+import { colorSector, sectorDe } from "@ancla/valoracion/sectores";
 import { TIPOS } from "@ancla/valoracion/recomendaciones";
 import { api, type Ficha, type Resumen } from "./api";
 import type { Estilos } from "./estilos";
@@ -26,18 +25,16 @@ import { SobreEmpresa } from "./SobreEmpresa";
 import { BotonObjetivo } from "./Avisos";
 import { useSesion } from "./sesion";
 import { useConfig } from "./config";
-import { Apartado, FilaMetrica, Pilares, usePeriodo } from "./Pilares";
+import { Apartado, FilaMetrica, Pilares, PrecioValor, usePeriodo } from "./Pilares";
+import { BuscadorEmpresas } from "./Gancho";
 import type { Tema } from "./tema";
-
-/** Alto aproximado de una fila cerrada: para acercar la vista al pilar elegido en Inicio. */
-const ALTO_FILA = 65;
 
 /**
  * Ficha de empresa en tres niveles: el veredicto y los 7 pilares a la vista; el gráfico y las métricas
  * relacionadas al abrir un pilar; y el resto (valor, PER, análisis, empresa, simulador) en apartados cerrados.
  */
-export function Detalle({ ticker, pilar, s, tema, volver, abrir }: {
-  ticker: string; pilar?: string | null; s: Estilos; tema: Tema; volver: () => void; abrir: (t: string) => void;
+export function Detalle({ ticker, s, tema, volver, abrir }: {
+  ticker: string; s: Estilos; tema: Tema; volver: () => void; abrir: (t: string) => void;
 }) {
   const { registrarVista } = useConfig();
   const [tambien, setTambien] = useState<Resumen[]>([]);
@@ -93,65 +90,63 @@ export function Detalle({ ticker, pilar, s, tema, volver, abrir }: {
     AsyncStorage.setItem(CLAVE_ORDEN, JSON.stringify(nuevo)).catch(() => {});
   };
 
-  // Desde un pilar de Inicio: ya abierto y a la vista.
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const acercado = useRef(false);
-  const acercar = (y: number) => {
-    const i = PILARES.findIndex((p) => p.metrica.id === pilar);
-    if (i < 0 || acercado.current) return;
-    acercado.current = true;
-    scroll.current?.scrollTo({ y: Math.max(0, y + i * ALTO_FILA - 90), animated: false });
-  };
-
   const sec = sectorDe(f?.sector);
   const ctx: Contexto | null = f ? { trimestres: f.trimestres, precio: f.precio } : null;
   const ultimo = f?.trimestres.at(-1);
   const caida = f ? caidaDesdeMaximo(f.precios, f.precio) : null;
+  const colorEstado = f?.estado === "barata" ? tema.good : f?.estado === "cara" ? tema.down : tema.fg;
   const nombre = f ? nombreCorto(f.nombre) : "";
   const per = f?.perActual ?? null;
   const perForward = f?.adelante?.per ?? null;
 
   return (
     <SafeAreaView style={s.pantalla} edges={["top"]}>
-      <ScrollView ref={scroll} contentContainerStyle={[s.contenido, { maxWidth: 760, gap: 0 }]}>
-        <Pressable onPress={volver} accessibilityRole="button" accessibilityLabel="Volver" hitSlop={8}
-          style={({ pressed }) => [{ alignSelf: "flex-start", marginLeft: -10, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-            pressed && { opacity: 0.6 }]}>
-          <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={tema.fg} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <Path d="M15 5l-7 7 7 7" />
-          </Svg>
-        </Pressable>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.contenido, { maxWidth: 920, gap: 0 }]}>
+        {/* El buscador va siempre arriba: de una empresa se salta a otra sin volver a Inicio. */}
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 4 }}>
+          <Pressable onPress={volver} accessibilityRole="button" accessibilityLabel="Volver" hitSlop={8}
+            style={({ pressed }) => [{ marginLeft: -10, width: 44, height: 60, alignItems: "center", justifyContent: "center" },
+              pressed && { opacity: 0.6 }]}>
+            <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={tema.fg} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <Path d="M15 5l-7 7 7 7" />
+            </Svg>
+          </Pressable>
+          <View style={{ flex: 1 }}><BuscadorEmpresas s={s} tema={tema} abrir={abrir} origen="ficha" /></View>
+        </View>
         {error && <Text style={[s.ui, { color: tema.down }]}>{error}</Text>}
         {!f && !error && <ActivityIndicator color={tema.link} style={{ marginTop: 40 }} />}
 
         {f && ctx && (
           <>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 4 }}>
-              <Logo ticker={f.ticker} sector={f.sector} size={44} s={s} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text accessibilityRole="header" style={[s.uiB, { fontSize: 19 }]} numberOfLines={1}>{nombre}</Text>
-                <Text style={[s.ui, s.muted, { fontSize: 13.5 }]}>{f.ticker} · {sec.nombre}</Text>
+            {/* Lo primero: quién es y el veredicto, con el precio y el valor en dos barras. */}
+            <View style={{ marginTop: 16, borderRadius: 26, overflow: "hidden", backgroundColor: tema.card, borderWidth: 1, borderColor: tema.line }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 14, padding: 18, backgroundColor: colorSector(f.sector) }}>
+                <Logo ticker={f.ticker} sector={f.sector} size={60} s={s} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text accessibilityRole="header" style={{ fontFamily: fuentes.head, fontSize: 26, lineHeight: 31, color: "#FFFFFF" }} numberOfLines={2}>{nombre}</Text>
+                  <Text style={[s.ui, { fontSize: 14, color: "#FFFFFF" }]}>{f.ticker} · {sec.nombre}</Text>
+                </View>
+              </View>
+              <View style={{ padding: 20 }}>
+                <Text style={{ fontFamily: fuentes.head, fontSize: 48, lineHeight: 54, letterSpacing: -1, color: colorEstado }}>
+                  {f.precio && f.valor && f.estado ? `${ETIQUETA[f.estado]} ${diferencia(f.precio, f.valor)}` : f.precio ? dinero(f.precio) : "Sin precio"}
+                </Text>
+                {f.precio && f.valor ? (
+                  <>
+                    <PrecioValor precio={f.precio} valor={f.valor} color={colorEstado} s={s} tema={tema} />
+                    <Pressable onPress={() => setFormula(true)} accessibilityRole="button" hitSlop={8} style={{ alignSelf: "flex-start", marginTop: 14 }}>
+                      <Text style={[s.uiB, { fontSize: 14.5, color: tema.link }]}>¿Cómo se calcula?</Text>
+                    </Pressable>
+                  </>
+                ) : (
+                  <Text style={[s.ui, s.muted, { fontSize: 15, lineHeight: 22, marginTop: 4 }]}>{f.precio ? "Es su precio de hoy, sin valor estimado. " : ""}{f.sinModelo ?? "Todavía no podemos estimar su valor."}</Text>
+                )}
               </View>
             </View>
 
-            {/* Lo primero: el veredicto. */}
-            <Text style={{ fontFamily: fuentes.head, fontSize: 44, lineHeight: 50, letterSpacing: -1, marginTop: 18,
-              color: f.estado === "barata" ? tema.good : f.estado === "cara" ? tema.down : tema.fg }}>
-              {f.precio && f.valor && f.estado ? `${ETIQUETA[f.estado]} ${diferencia(f.precio, f.valor)}` : f.precio ? dinero(f.precio) : "Sin precio"}
-            </Text>
-            {f.precio && f.valor ? (
-              <Text style={[s.ui, s.muted, { fontSize: 16, lineHeight: 24, marginTop: 4 }]}>
-                Cuesta <Text style={[s.uiB, { color: tema.fg }]}>{dinero(f.precio)}</Text> y sus resultados valen{" "}
-                <Text style={[s.uiB, { color: tema.fg }]}>{dinero(f.valor)}</Text>.{" "}
-                <Text onPress={() => setFormula(true)} accessibilityRole="button" style={[s.uiB, { color: tema.link }]}>¿Cómo se calcula?</Text>
-              </Text>
-            ) : (
-              <Text style={[s.ui, s.muted, { fontSize: 15, lineHeight: 22, marginTop: 4 }]}>{f.precio ? "Es su precio de hoy, sin valor estimado. " : ""}{f.sinModelo ?? "Todavía no podemos estimar su valor."}</Text>
-            )}
-
-            <View onLayout={(ev) => acercar(ev.nativeEvent.layout.y)} style={{ marginTop: 30 }}>
-              <Text accessibilityRole="header" style={[s.hd, { fontSize: 24, marginBottom: 6 }]}>Los 7 pilares</Text>
-              <Pilares f={f} s={s} tema={tema} periodo={periodo} inicial={pilar} />
+            <View style={{ marginTop: 32 }}>
+              <Text accessibilityRole="header" style={[s.hd, { fontSize: 28, marginBottom: 8 }]}>Los 7 pilares</Text>
+              <Pilares f={f} s={s} tema={tema} periodo={periodo} />
             </View>
 
             {sesion.yo && (

@@ -19,10 +19,22 @@ const RELACIONADAS: Record<string, string[]> = {
   dividendos: ["rentDividendo", "rentAccionista"],
 };
 
-export interface Pilar { metrica: Metrica; relacionadas: Metrica[] }
+/** La pregunta que responde cada pilar, sin jerga. */
+const PREGUNTAS: Record<string, string> = {
+  ventas: "¿Vende cada vez más?",
+  beneficios: "¿Gana dinero?",
+  fcf: "¿Le queda dinero en caja?",
+  emision: "¿Crea acciones nuevas?",
+  recompras: "¿Compra sus propias acciones?",
+  deudaNeta: "¿Cuánto debe?",
+  dividendos: "¿Reparte dinero a sus dueños?",
+};
+
+export interface Pilar { metrica: Metrica; pregunta: string; relacionadas: Metrica[] }
 
 export const PILARES: Pilar[] = PRINCIPALES.map((metrica) => ({
   metrica,
+  pregunta: PREGUNTAS[metrica.id],
   relacionadas: (RELACIONADAS[metrica.id] ?? []).map((id) => porId(id)).filter((m): m is Metrica => !!m),
 }));
 
@@ -57,4 +69,26 @@ export function lecturaPilar(m: Metrica, d: Datos): Lectura {
   const tono = (cambio > 0) !== !!m.menosEsMejor ? "bien" : "mal";
   if (cambio >= 3) return { texto: `Se multiplicó por ${Math.round(cambio + 1)} ${periodo}`, tono };
   return { texto: `${cambio > 0 ? "Sube" : "Baja"} ${Math.round(Math.abs(cambio) * 100)} % ${periodo}`, tono };
+}
+
+export interface Barra { etiqueta: string; valor: number | null; /** % del alto: dónde empieza (desde arriba) y cuánto mide. */ arriba: number; alto: number }
+
+/** Barras de la tarjeta de un pilar: un valor por año (la última, "Hoy"), con el cero siempre a la vista. */
+export function barrasPilar(m: Metrica, d: Datos): Barra[] {
+  const { puntos } = serieMetrica(m, d.trimestres, ANIOS_LECTURA, { precios: d.precios, precio: d.precio, vista: "anual" });
+  const valores = puntos.map((p) => p.valor).filter((v): v is number => v !== null);
+  if (valores.length < 2 || valores.every((v) => v === 0)) return [];
+  const hi = Math.max(0, ...valores), lo = Math.min(0, ...valores);
+  const pct = (x: number) => (x / (hi - lo)) * 100;
+  return puntos.map((p) => {
+    const v = p.valor ?? 0;
+    return { etiqueta: p.etiqueta, valor: p.valor, arriba: pct(hi - Math.max(0, v)), alto: pct(Math.abs(v)) };
+  });
+}
+
+/** Cuántos pilares van a favor, en contra o ni lo uno ni lo otro. */
+export function resumenPilares(d: Datos): Record<Lectura["tono"], number> {
+  const n = { bien: 0, mal: 0, neutro: 0 };
+  for (const p of PILARES) n[lecturaPilar(p.metrica, d).tono]++;
+  return n;
 }

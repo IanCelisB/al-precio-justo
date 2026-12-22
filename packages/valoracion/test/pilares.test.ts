@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ADICIONALES, porId } from "../src/metricas.ts";
-import { lecturaPilar, PILARES } from "../src/pilares.ts";
+import { barrasPilar, lecturaPilar, PILARES, resumenPilares } from "../src/pilares.ts";
 import type { Trimestre } from "../src/index.ts";
 
 /** Trimestres de `anios` años completos hasta 2025; `f` da las cifras según el año (0 = el primero). */
@@ -37,4 +37,17 @@ test("lectura: signos y ceros se explican en palabras", () => {
   assert.equal(lee("dividendos", historia(2, () => ({}))).texto, "No lo informa");
   // De pérdidas a ganancias no hay porcentaje con sentido.
   assert.equal(lee("beneficios", historia(3, (a) => ({ beneficios: a === 0 ? -5 : 5 }))).texto, "Últimos 12 meses");
+});
+
+test("barras: un valor por año, el cero a la vista y los negativos hacia abajo", () => {
+  const b = barrasPilar(porId("beneficios")!, { trimestres: historia(3, (a) => ({ beneficios: [-5, 0, 15][a] })), precio: 10 });
+  assert.deepEqual(b.map((x) => [x.arriba, x.alto]), [[75, 25], [75, 0], [0, 75]]);
+  assert.equal(b.at(-1)!.etiqueta, "Hoy");
+  assert.deepEqual(barrasPilar(porId("dividendos")!, { trimestres: historia(3, () => ({})), precio: 10 }), []);
+});
+
+test("resumen: cuenta los 7 pilares por tono, y cada uno tiene su pregunta", () => {
+  const r = resumenPilares({ trimestres: historia(6, (a) => ({ ventas: 100 + a * 10, beneficios: -5 })), precio: 10 });
+  assert.deepEqual(r, { bien: 1, mal: 1, neutro: 5 });
+  assert.ok(PILARES.every((p) => p.pregunta));
 });

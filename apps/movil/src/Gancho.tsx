@@ -2,7 +2,7 @@
  * Lo primero que ve la persona en Inicio: qué resolvemos y en cuánto tiempo, y un solo paso para
  * avanzar (escribir una empresa). Sin registro: el primer resultado llega en un toque.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { buscadorConPausa, normalizarBusqueda, uso } from "@ancla/valoracion/uso";
 import { ActivityIndicator, Platform, Pressable, Text, TextInput, View, useWindowDimensions } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -19,7 +19,10 @@ const PRUEBA = [
   { ticker: "MELI", nombre: "MercadoLibre" }, { ticker: "MSFT", nombre: "Microsoft" },
 ];
 
-export function Gancho({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abrir }) {
+/** El buscador, igual en Inicio y dentro de cada ficha. `children` se ve mientras no hay resultados. */
+export function BuscadorEmpresas({ s, tema, abrir, origen, children }: {
+  s: Estilos; tema: Tema; abrir: Abrir; origen: "inicio" | "ficha"; children?: ReactNode;
+}) {
   const [q, setQ] = useState("");
   const [res, setRes] = useState<Resumen[] | null>(null);
   const [buscando, setBuscando] = useState(false);
@@ -40,30 +43,22 @@ export function Gancho({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abri
     return () => { vigente = false; clearTimeout(t); };
   }, [q]);
 
-  const anotar = useMemo(() => buscadorConPausa("inicio"), []);
+  const anotar = useMemo(() => buscadorConPausa(origen), []);
   useEffect(() => { if (!buscando) anotar(q, res?.length ?? null); }, [res, buscando]);   // eslint-disable-line
   const abrirDesde = (ticker: string, posicion: number) => {
-    if (q.trim()) uso("busqueda_abrir", { texto: normalizarBusqueda(q), ticker, posicion, origen: "inicio" });
+    if (q.trim()) uso("busqueda_abrir", { texto: normalizarBusqueda(q), ticker, posicion, origen });
+    setQ("");
     abrir(ticker);
   };
   const primera = () => { if (res?.[0]) abrirDesde(res[0].ticker, 1); };
 
   return (
-    <View style={{ gap: 18, maxWidth: 760 }}>
-      <Text accessibilityRole="header" style={{ fontFamily: fuentes.head, color: tema.fg, fontSize: ancha ? 56 : 36,
-        lineHeight: ancha ? 60 : 40, letterSpacing: -0.6 }}>
-        ¿Está cara o barata?{"\n"}
-        <Text style={{ fontFamily: fuentes.headMedio, fontStyle: "italic", color: tema.accent }}>Míralo en 7 pilares.</Text>
-      </Text>
-      <Text style={[s.ui, s.muted, { fontSize: 16, lineHeight: 23 }]}>
-        Escribe una empresa y verás si su precio está por encima o por debajo de lo que valen sus resultados. Gratis y sin registrarte.
-      </Text>
-
+    <View style={{ gap: 12 }}>
       <View style={[s.buscador, { borderColor: tema.fg, borderWidth: 2, borderRadius: 999, paddingVertical: 6, paddingRight: 6, paddingLeft: 16 }]}>
         <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={tema.muted} strokeWidth={2} strokeLinecap="round">
           <Circle cx={11} cy={11} r={7} /><Path d="m20 20-4-4" />
         </Svg>
-        <TextInput nativeID="ph-buscador-inicio" value={q} onChangeText={setQ} placeholder={ancha ? "Escribe una empresa: Apple, KO…" : "Empresa o ticker"} placeholderTextColor={tema.muted}
+        <TextInput nativeID={`ph-buscador-${origen}`} value={q} onChangeText={setQ} placeholder={ancha ? "Escribe una empresa: Apple, KO…" : "Empresa o ticker"} placeholderTextColor={tema.muted}
           style={[s.entrada, { fontSize: 17, paddingVertical: 8 }, Platform.OS === "web" && ({ outlineStyle: "none" } as any)]} autoCorrect={false} autoCapitalize="none" returnKeyType="search"
           onSubmitEditing={primera} accessibilityLabel="Empresa o ticker" />
         <Pressable onPress={primera} accessibilityRole="button" accessibilityLabel="Ver empresa"
@@ -94,8 +89,25 @@ export function Gancho({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abri
           ))}
         </View>
       )}
+      {!res && children}
+    </View>
+  );
+}
 
-      {!res && (
+export function Gancho({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abrir }) {
+  const ancha = useWindowDimensions().width >= 700;
+  return (
+    <View style={{ gap: 18, maxWidth: 760 }}>
+      <Text accessibilityRole="header" style={{ fontFamily: fuentes.head, color: tema.fg, fontSize: ancha ? 56 : 36,
+        lineHeight: ancha ? 60 : 40, letterSpacing: -0.6 }}>
+        ¿Está cara o barata?{"\n"}
+        <Text style={{ fontFamily: fuentes.headMedio, fontStyle: "italic", color: tema.accent }}>Míralo en 7 pilares.</Text>
+      </Text>
+      <Text style={[s.ui, s.muted, { fontSize: 16, lineHeight: 23 }]}>
+        Escribe una empresa y verás si su precio está por encima o por debajo de lo que valen sus resultados. Gratis y sin registrarte.
+      </Text>
+
+      <BuscadorEmpresas s={s} tema={tema} abrir={abrir} origen="inicio">
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <Text style={[s.ui, s.muted, { fontSize: 14 }]}>Prueba con:</Text>
           {PRUEBA.map((p) => (
@@ -104,7 +116,7 @@ export function Gancho({ s, tema, abrir }: { s: Estilos; tema: Tema; abrir: Abri
             </Pressable>
           ))}
         </View>
-      )}
+      </BuscadorEmpresas>
     </View>
   );
 }

@@ -6,36 +6,76 @@ import {
   ADICIONALES, CLAVE_GUARDADO, CLAVE_PERIODO, EXTRA_POR_DEFECTO, PERIODO_POR_DEFECTO, PERIODOS_METRICAS,
   geometriaLinea, mostrar, porId, serieMetrica, type Metrica, type PeriodoMetricas, type PuntoMetrica,
 } from "@ancla/valoracion/metricas";
-import { PILARES } from "@ancla/valoracion/pilares";
+import { barrasPilar, lecturaPilar, PILARES, resumenPilares } from "@ancla/valoracion/pilares";
 import { uso } from "@ancla/valoracion/uso";
 import { Flecha } from "./Flecha";
-import { LineaPilar, type DatosFicha } from "./LineaPilar";
+import type { Ficha } from "@/lib/api";
 
-/** Los 7 pilares: uno abierto a la vez; dentro, su gráfico y las métricas relacionadas. */
-export function Pilares({ f, inicial }: { f: DatosFicha; inicial?: string }) {
-  const [abierto, setAbierto] = useState(inicial ?? null);
+export type DatosFicha = Pick<Ficha, "ticker" | "trimestres" | "precios" | "precio">;
+
+/** Los 7 pilares: tarjetas con su pregunta, la respuesta y su gráfico. Al tocar una se abre el detalle. */
+export function Pilares({ f }: { f: DatosFicha }) {
+  const [abierto, setAbierto] = useState<string | null>(null);
+  const r = resumenPilares(f);
   return (
-    <div className="pasos">
-      {PILARES.map(({ metrica: m, relacionadas }) => (
-        <FilaMetrica key={m.id} m={m} f={f} relacionadas={relacionadas} abierta={abierto === m.id} alternar={() => {
-          if (abierto !== m.id) uso("pilar_abrir", { pilar: m.id, ticker: f.ticker, origen: "ficha" });
-          setAbierto(abierto === m.id ? null : m.id);
-        }} />
-      ))}
-    </div>
+    <>
+      <p className="pilares-resumen">
+        {r.bien > 0 && <span className="bien">{r.bien} a favor</span>}
+        {r.mal > 0 && <span className="mal">{r.mal} en contra</span>}
+        {r.neutro > 0 && <span className="neutro">{r.neutro} {r.neutro === 1 ? "neutro" : "neutros"}</span>}
+      </p>
+      <div className="pilares">
+        {PILARES.map(({ metrica: m, pregunta, relacionadas }) => {
+          const abierta = abierto === m.id;
+          const l = lecturaPilar(m, f);
+          const valor = m.valor(f);
+          return (
+            <div key={m.id} className={abierta ? `pilar ${l.tono} on` : `pilar ${l.tono}`}>
+              <button type="button" className="pilar-cab" aria-expanded={abierta} onClick={() => {
+                if (!abierta) uso("pilar_abrir", { pilar: m.id, ticker: f.ticker, origen: "ficha" });
+                setAbierto(abierta ? null : m.id);
+              }}>
+                <span className="pilar-pregunta"><span><b>{pregunta}</b><small>{m.nombre}</small></span><Flecha abierta={abierta} /></span>
+                <span className="pilar-respuesta"><b>{l.texto}</b>{valor !== null && <span>{mostrar(valor, m.formato)}</span>}</span>
+                {!abierta && <Barras m={m} f={f} />}
+              </button>
+              {abierta && <Cuerpo m={m} f={f} relacionadas={relacionadas} />}
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
-function FilaMetrica({ m, f, relacionadas, abierta, alternar, menor, onQuitar }: {
-  m: Metrica; f: DatosFicha; relacionadas?: Metrica[]; abierta: boolean; alternar: () => void; menor?: boolean; onQuitar?: () => void;
+/** Una barra por año; la de hoy, a todo color. */
+function Barras({ m, f }: { m: Metrica; f: DatosFicha }) {
+  const barras = barrasPilar(m, f);
+  if (!barras.length) return null;
+  return (
+    <span className="pilar-barras" role="img" aria-label={barras.map((b) => `${b.etiqueta}: ${mostrar(b.valor, m.formato)}`).join("; ")}>
+      {barras.map((b) => (
+        <span key={b.etiqueta} title={`${b.etiqueta}: ${mostrar(b.valor, m.formato)}`}>
+          <i>{b.valor !== null && <em style={{ top: `${b.arriba}%`, height: `${b.alto}%` }} />}</i>
+          <small>{b.etiqueta === "Hoy" ? "Hoy" : `’${b.etiqueta.slice(2)}`}</small>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Fila compacta que se abre en su sitio (métricas relacionadas y las del usuario). */
+function FilaMetrica({ m, f, abierta, alternar, onQuitar }: {
+  m: Metrica; f: DatosFicha; abierta: boolean; alternar: () => void; onQuitar?: () => void;
 }) {
   return (
-    <div className={menor ? "paso menor" : "paso"} id={menor ? undefined : `pilar-${m.id}`}>
+    <div className="paso menor">
       <button type="button" className="paso-cab" onClick={alternar} aria-expanded={abierta}>
-        <LineaPilar m={m} f={f} menor={menor} />
+        <span className="paso-texto"><b>{m.nombre}</b></span>
+        <span className="paso-cifra">{mostrar(m.valor(f), m.formato)}</span>
         <Flecha abierta={abierta} />
       </button>
-      {abierta && <Cuerpo m={m} f={f} relacionadas={relacionadas} onQuitar={onQuitar} />}
+      {abierta && <Cuerpo m={m} f={f} onQuitar={onQuitar} />}
     </div>
   );
 }
@@ -89,7 +129,7 @@ function Cuerpo({ m, f, relacionadas = [], onQuitar }: { m: Metrica; f: DatosFic
       {mas && (
         <div className="paso-sub">
           {relacionadas.map((r) => (
-            <FilaMetrica key={r.id} m={r} f={f} menor abierta={sub === r.id} alternar={() => setSub(sub === r.id ? null : r.id)} />
+            <FilaMetrica key={r.id} m={r} f={f} abierta={sub === r.id} alternar={() => setSub(sub === r.id ? null : r.id)} />
           ))}
         </div>
       )}
@@ -123,7 +163,7 @@ export function TusMetricas({ f, conSesion = false, inicial }: { f: DatosFicha; 
       {extra.length > 0 && (
         <div>
           {extra.map((id) => porId(id)).filter((m): m is Metrica => !!m).map((m) => (
-            <FilaMetrica key={m.id} m={m} f={f} menor abierta={abierta === m.id}
+            <FilaMetrica key={m.id} m={m} f={f} abierta={abierta === m.id}
               alternar={() => setAbierta(abierta === m.id ? null : m.id)} onQuitar={() => alternar(m.id)} />
           ))}
         </div>
