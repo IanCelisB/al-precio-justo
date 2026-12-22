@@ -10,11 +10,11 @@ import { Fraunces_600SemiBold, Fraunces_700Bold } from "@expo-google-fonts/fraun
 import { Figtree_400Regular, Figtree_600SemiBold } from "@expo-google-fonts/figtree";
 import { FILTROS, type FiltroPortada } from "@ancla/valoracion/portada";
 import { PALETA } from "@ancla/valoracion/apariencia";
-import { Carril, Poster } from "./Portada";
-import { Flecha, PilaresDestacada } from "./Pilares";
+import { Carril, Portada as PortadaCine, Poster } from "./Portada";
 import { DMMono_400Regular } from "@expo-google-fonts/dm-mono";
 import Svg, { Circle, Path } from "react-native-svg";
 import { api, API, type Portada } from "./api";
+import type { Abrir } from "./componentes";
 import { Buscar } from "./Buscar";
 import { Detalle } from "./Detalle";
 import { estilos, type Estilos } from "./estilos";
@@ -49,8 +49,6 @@ export default function App() {
 interface EstadoNav {
   pestana: Pestana; setPestana: (p: Pestana) => void;
   empresa: string | null; setEmpresa: (t: string | null) => void;
-  /** Pilar con el que se abre la ficha (al tocarlo en Inicio). */
-  pilar: string | null; setPilar: (p: string | null) => void;
   config: boolean; setConfig: (v: boolean) => void;
   avisos: boolean; setAvisos: (v: boolean) => void;
 }
@@ -59,10 +57,9 @@ function Raiz({ cargadas }: { cargadas: boolean }) {
   const { tema, version } = useConfig();
   const [pestana, setPestana] = useState<Pestana>("Inicio");
   const [empresa, setEmpresa] = useState<string | null>(null);
-  const [pilar, setPilar] = useState<string | null>(null);
   const [config, setConfig] = useState(false);
   const [avisos, setAvisos] = useState(false);
-  const nav: EstadoNav = { pestana, setPestana, empresa, setEmpresa, pilar, setPilar, config, setConfig, avisos, setAvisos };
+  const nav: EstadoNav = { pestana, setPestana, empresa, setEmpresa, config, setConfig, avisos, setAvisos };
   // La app no cambia de URL: cada pantalla se anota como evento para ver el recorrido.
   const pantalla = empresa ? "Empresa" : config ? "Configuración" : avisos ? "Avisos" : pestana;
   useEffect(() => { uso("pantalla", { pantalla, ticker: empresa ?? undefined }); }, [pantalla, empresa]);
@@ -78,8 +75,7 @@ function Raiz({ cargadas }: { cargadas: boolean }) {
 
 function Navegacion({ tema, nav }: { tema: Tema; nav: EstadoNav }) {
   const s = useMemo(() => estilos(tema), [tema]);
-  const { pestana, setPestana, empresa, setEmpresa, pilar, setPilar, config, setConfig, avisos, setAvisos } = nav;
-  const abrir = (ticker: string, p?: string) => { setPilar(p ?? null); setEmpresa(ticker); };
+  const { pestana, setPestana, empresa, setEmpresa, config, setConfig, avisos, setAvisos } = nav;
 
   // Botón "atrás" de Android: de la ficha (o avisos, o configuración) vuelve atrás.
   useEffect(() => {
@@ -93,17 +89,17 @@ function Navegacion({ tema, nav }: { tema: Tema; nav: EstadoNav }) {
 
   // La barra de abajo (Inicio, Buscar, Simulador, Listas, Perfil) está siempre, también dentro de una empresa.
   const elegir = (p: Pestana) => { setEmpresa(null); setConfig(false); setAvisos(false); setPestana(p); };
-  const pantalla = empresa ? <Detalle key={empresa} ticker={empresa} pilar={pilar} s={s} tema={tema} volver={() => setEmpresa(null)} abrir={abrir} />
+  const pantalla = empresa ? <Detalle key={empresa} ticker={empresa} s={s} tema={tema} volver={() => setEmpresa(null)} abrir={setEmpresa} />
     : config ? <Configuracion s={s} tema={tema} volver={() => setConfig(false)} />
-    : avisos ? <PantallaAvisos s={s} tema={tema} volver={() => setAvisos(false)} abrir={abrir} irAPerfil={() => elegir("Perfil")} />
-    : pestana === "Inicio" ? <PantallaInicio tema={tema} s={s} abrir={abrir} abrirAvisos={() => setAvisos(true)} />
-    : pestana === "Buscar" ? <Buscar tema={tema} s={s} abrir={abrir} />
-    : pestana === "Simulador" ? <Simulador tema={tema} s={s} abrir={abrir} irA={setPestana} />
-    : pestana === "Listas" ? <PantallaListas tema={tema} s={s} abrir={abrir} irAPerfil={() => setPestana("Perfil")} />
-    : <Perfil tema={tema} s={s} abrirConfig={() => setConfig(true)} abrir={abrir} />;
+    : avisos ? <PantallaAvisos s={s} tema={tema} volver={() => setAvisos(false)} abrir={setEmpresa} irAPerfil={() => elegir("Perfil")} />
+    : pestana === "Inicio" ? <PantallaInicio tema={tema} s={s} abrir={setEmpresa} irA={setPestana} abrirAvisos={() => setAvisos(true)} />
+    : pestana === "Buscar" ? <Buscar tema={tema} s={s} abrir={setEmpresa} />
+    : pestana === "Simulador" ? <Simulador tema={tema} s={s} abrir={setEmpresa} irA={setPestana} />
+    : pestana === "Listas" ? <PantallaListas tema={tema} s={s} abrir={setEmpresa} irAPerfil={() => setPestana("Perfil")} />
+    : <Perfil tema={tema} s={s} abrirConfig={() => setConfig(true)} abrir={setEmpresa} />;
   return (
     <View style={{ flex: 1, backgroundColor: tema.bg }}>
-      <ProveedorPrevia s={s} tema={tema} abrir={abrir} irAPerfil={() => elegir("Perfil")}>
+      <ProveedorPrevia s={s} tema={tema} abrir={setEmpresa} irAPerfil={() => elegir("Perfil")}>
         <View style={{ flex: 1 }}>{pantalla}</View>
         <Pestanas s={s} tema={tema} activa={empresa || config || avisos ? null : pestana} elegir={elegir} />
       </ProveedorPrevia>
@@ -111,23 +107,14 @@ function Navegacion({ tema, nav }: { tema: Tema; nav: EstadoNav }) {
   );
 }
 
-/** Si «Explorar empresas» quedó abierto, sigue así al volver de una ficha. */
-let explorarAbierto = false;
-
-function PantallaInicio({ tema, s, abrir, abrirAvisos }: {
-  tema: Tema; s: Estilos; abrir: (ticker: string, pilar?: string) => void; abrirAvisos: () => void;
+function PantallaInicio({ tema, s, abrir, irA, abrirAvisos }: {
+  tema: Tema; s: Estilos; abrir: Abrir; irA: (p: Pestana) => void; abrirAvisos: () => void;
 }) {
   const { token, yo } = useSesion();
   const [filtro, setFiltro] = useState<FiltroPortada>("todo");
   const [p, setP] = useState<Portada | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [recargando, setRecargando] = useState(false);
-  const [explorar, setExplorar] = useState(explorarAbierto);
-  const alternarExplorar = () => {
-    explorarAbierto = !explorar;
-    if (!explorar) uso("explorar_abrir");
-    setExplorar(!explorar);
-  };
   const seguidasClave = yo?.seguidas.join(",") ?? "";
   const lado = useWindowDimensions().width >= 1080;
 
@@ -146,7 +133,7 @@ function PantallaInicio({ tema, s, abrir, abrirAvisos }: {
     <SafeAreaView style={s.pantalla} edges={["top"]}>
       <ScrollView
         contentContainerStyle={[s.contenido, { gap: 10 }]}
-        stickyHeaderIndices={explorar ? [1] : undefined}
+        stickyHeaderIndices={[1]}
         refreshControl={<RefreshControl refreshing={recargando} tintColor={tema.link}
           onRefresh={async () => { setRecargando(true); await cargar(); setRecargando(false); }} />}
       >
@@ -155,52 +142,46 @@ function PantallaInicio({ tema, s, abrir, abrirAvisos }: {
             <Text style={{ fontFamily: s.hd.fontFamily, fontSize: 22, color: tema.fg, letterSpacing: -0.3 }}>
               Al Precio <Text style={{ fontFamily: fuentes.headMedio, fontStyle: "italic", color: tema.accent }}>Justo</Text>
             </Text>
-            <View style={{ marginLeft: "auto" }}><Campana tema={tema} onPress={abrirAvisos} /></View>
+            <View style={{ marginLeft: "auto", marginRight: 8 }}><Campana tema={tema} onPress={abrirAvisos} /></View>
+            <Pressable onPress={() => irA("Buscar")} accessibilityRole="button" accessibilityLabel="Buscar una empresa"
+              style={{ width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center",
+                backgroundColor: tema.card, borderWidth: 1, borderColor: tema.line }}>
+              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={tema.fg} strokeWidth={1.9} strokeLinecap="round">
+                <Circle cx="11" cy="11" r="7" /><Path d="m20 20-3.5-3.5" />
+              </Svg>
+            </Pressable>
           </View>
-          {/* Primero la búsqueda; al lado (o debajo, en el teléfono), los 7 pilares de una empresa real. */}
-          <View style={lado ? { flexDirection: "row", alignItems: "flex-start", gap: 72, marginTop: 56 } : { gap: 36, marginTop: 20 }}>
-            <View style={lado ? { flex: 1.1 } : undefined}><Gancho s={s} tema={tema} abrir={abrir} /></View>
+          {/* En el computador la cabecera es una sola pieza: la pregunta y el buscador a la izquierda, el veredicto destacado a la derecha. */}
+          <View style={lado ? { flexDirection: "row", alignItems: "center", gap: 48, marginTop: 28, marginBottom: 20 } : undefined}>
+            <View style={lado ? { flex: 1.15 } : undefined}><Gancho s={s} tema={tema} abrir={abrir} /></View>
             {p && p.destacadas.length > 0 && (
-              <View style={lado ? { flex: 1 } : undefined}>
-                <PilaresDestacada s={s} tema={tema} etiqueta={p.destacadas[0].etiqueta} empresa={p.destacadas[0].empresa} abrir={abrir} />
+              <View style={lado ? { flex: 1, maxWidth: 520 } : undefined}>
+                <PortadaCine s={s} tema={tema} destacadas={p.destacadas} abrir={abrir} lado={lado} />
               </View>
             )}
           </View>
-          {p && (
-            <Pressable onPress={alternarExplorar} accessibilityRole="button" aria-expanded={explorar} accessibilityState={{ expanded: explorar }}
-              style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, marginTop: 36,
-                borderTopWidth: 1, borderBottomWidth: explorar ? 0 : 1, borderColor: tema.line }, pressed && { opacity: 0.6 }]}>
-              <View style={{ flex: 1 }}>
-                <Text style={[s.uiB, { fontSize: 16 }]}>Explorar empresas</Text>
-                <Text style={[s.ui, s.muted, { fontSize: 13.5 }]}>Las más grandes, oportunidades, por sector y por tamaño</Text>
-              </View>
-              <Flecha color={tema.muted} abierta={explorar} />
-            </Pressable>
-          )}
         </View>
 
-        {explorar && (
-          <View style={{ backgroundColor: tema.bg, marginHorizontal: -16 }}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 10 }}>
-              {FILTROS.map((f) => {
-                const on = f.id === filtro;
-                return (
-                  <Pressable key={f.id} onPress={() => setFiltro(f.id)} accessibilityRole="button" accessibilityState={{ selected: on }}
-                    style={{ height: 36, paddingHorizontal: 15, borderRadius: 999, justifyContent: "center", borderWidth: 1,
-                      borderColor: on ? "transparent" : tema.line, backgroundColor: on ? tema.mint : tema.card }}>
-                    <Text style={[s.uiB, { fontSize: 14, color: on ? tema.onMint : tema.muted }]}>{f.nombre}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
-        )}
+        <View style={{ backgroundColor: tema.bg, marginHorizontal: -16 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 10 }}>
+            {FILTROS.map((f) => {
+              const on = f.id === filtro;
+              return (
+                <Pressable key={f.id} onPress={() => setFiltro(f.id)} accessibilityRole="button" accessibilityState={{ selected: on }}
+                  style={{ height: 36, paddingHorizontal: 15, borderRadius: 999, justifyContent: "center", borderWidth: 1,
+                    borderColor: on ? "transparent" : tema.line, backgroundColor: on ? tema.mint : tema.card }}>
+                  <Text style={[s.uiB, { fontSize: 14, color: on ? tema.onMint : tema.muted }]}>{f.nombre}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
 
         {error && <Text style={[s.ui, { color: tema.down }]}>{error}</Text>}
         {!p && !error && <ActivityIndicator color={tema.link} style={{ marginTop: 40 }} />}
 
-        {explorar && (filtro === "tamano" || filtro === "descubre") && (
+        {(filtro === "tamano" || filtro === "descubre") && (
           <View style={{ borderRadius: 16, padding: 14, backgroundColor: tema.bg2, borderWidth: 1, borderColor: tema.line, gap: 4 }}>
             <Text style={[s.hd, { fontSize: 17 }]}>{filtro === "tamano" ? "Grandes y pequeñas" : "Empresas pequeñas"}</Text>
             <Text style={[s.ui, s.muted, { fontSize: 13.5, lineHeight: 19 }]}>
@@ -210,13 +191,13 @@ function PantallaInicio({ tema, s, abrir, abrirAvisos }: {
             </Text>
           </View>
         )}
-        {explorar && p && filtro === "descubre" && p.filas.length === 0 && (
+        {p && filtro === "descubre" && p.filas.length === 0 && (
           <Text style={[s.ui, s.muted, { fontSize: 14 }]}>
             Todavía tenemos pocas empresas pequeñas: llegarán cuando ampliemos el universo más allá de las ~1.000 actuales.
           </Text>
         )}
 
-        {explorar && p?.filas.map((fila) => fila.ranking ? (
+        {p?.filas.map((fila) => fila.ranking ? (
           <Clasificacion key={fila.id} s={s} tema={tema} titulo={fila.titulo} sub={fila.sub} empresas={fila.empresas} abrir={abrir} />
         ) : (
           <Carril key={fila.id} s={s} titulo={fila.titulo} sub={fila.sub}>
@@ -226,8 +207,8 @@ function PantallaInicio({ tema, s, abrir, abrirAvisos }: {
 
         {p && (
           <Text style={[s.ui, s.muted, { fontSize: 12, lineHeight: 17, marginTop: 16, maxWidth: 720 }]}>
-            Valor estimado con flujo de caja libre descontado a 5 años, según los reportes presentados a la SEC.
-            {explorar ? " El porcentaje de cada póster es el cambio del precio en 12 meses." : ""} No es una recomendación de inversión.
+            Valor estimado con flujo de caja libre descontado a 5 años, según los reportes presentados a la SEC. El porcentaje de cada
+            póster es el cambio del precio en 12 meses. No es una recomendación de inversión.
           </Text>
         )}
       </ScrollView>

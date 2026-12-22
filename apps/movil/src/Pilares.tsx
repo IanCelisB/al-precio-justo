@@ -1,32 +1,30 @@
 /**
- * Los 7 pilares y el detalle que se abre paso a paso: filas que muestran nombre, lectura y cifra;
- * al tocarlas, su gráfico; y dentro, las métricas relacionadas. También los apartados plegables de la ficha.
+ * Los 7 pilares en tarjetas con gráfico y el detalle que se abre paso a paso: qué significa, su gráfico
+ * completo y las métricas relacionadas. También los apartados plegables de la ficha.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Path } from "react-native-svg";
-import { diferencia, ETIQUETA } from "@ancla/valoracion";
 import { textoEje } from "@ancla/valoracion/ejes";
-import { divisaActual, nombreCorto, porcentajeConSigno } from "@ancla/valoracion/formato";
+import { dinero, divisaActual, porcentajeConSigno } from "@ancla/valoracion/formato";
 import {
   CLAVE_PERIODO, CLAVE_VISTA, comparables, mostrar, PERIODO_POR_DEFECTO, PERIODOS_METRICAS, serieMetrica, VISTA_POR_DEFECTO,
   type Formato, type Metrica, type PeriodoMetricas, type PuntoMetrica, type VistaMetricas,
 } from "@ancla/valoracion/metricas";
-import { lecturaPilar, PILARES, type Lectura } from "@ancla/valoracion/pilares";
+import { barrasPilar, lecturaPilar, PILARES, resumenPilares, type Lectura } from "@ancla/valoracion/pilares";
 import { uso } from "@ancla/valoracion/uso";
-import { api, type Ficha, type Resumen } from "./api";
-import { Logo } from "./componentes";
+import type { Ficha } from "./api";
 import type { Estilos } from "./estilos";
 import { Grafico } from "./Grafico";
 import { fuentes, type Tema } from "./tema";
 
 type DatosFicha = Pick<Ficha, "ticker" | "trimestres" | "precios" | "precio">;
 
-export function Flecha({ color, abierta, hacia = "abajo" }: { color: string; abierta?: boolean; hacia?: "abajo" | "derecha" }) {
+function Flecha({ color, abierta }: { color: string; abierta?: boolean }) {
   return (
     <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <Path d={hacia === "derecha" ? "M9 5l7 7-7 7" : abierta ? "M5 15l7-7 7 7" : "M5 9l7 7 7-7"} />
+      <Path d={abierta ? "M5 15l7-7 7 7" : "M5 9l7 7 7-7"} />
     </Svg>
   );
 }
@@ -215,19 +213,99 @@ function Linea({ puntos, m, s, tema, anual, otra }: {
   );
 }
 
-/** Los 7 pilares de la ficha: uno abierto a la vez. */
-export function Pilares({ f, s, tema, periodo, inicial }: {
-  f: DatosFicha; s: Estilos; tema: Tema; periodo: PeriodoGraficos; inicial?: string | null;
-}) {
-  const [abierto, setAbierto] = useState<string | null>(inicial ?? null);
+/** Barras de un pilar, una por año; la de hoy, a todo color. */
+function Barras({ m, f, tema, color, alto = 64 }: { m: Metrica; f: DatosFicha; tema: Tema; color: string; alto?: number }) {
+  const barras = barrasPilar(m, f);
+  if (!barras.length) return null;
   return (
-    <View>
-      {PILARES.map(({ metrica: m, relacionadas }, i) => (
-        <FilaMetrica key={m.id} m={m} f={f} s={s} tema={tema} periodo={periodo} relacionadas={relacionadas} primera={i === 0}
-          abierta={abierto === m.id} alternar={() => {
-            if (abierto !== m.id) uso("pilar_abrir", { pilar: m.id, ticker: f.ticker, origen: "ficha" });
-            setAbierto(abierto === m.id ? null : m.id);
-          }} />
+    <View accessible accessibilityLabel={barras.map((b) => `${b.etiqueta}: ${mostrar(b.valor, m.formato)}`).join("; ")}>
+      <View style={{ flexDirection: "row", gap: 5, height: alto }}>
+        {barras.map((b, i) => (
+          <View key={b.etiqueta} style={{ flex: 1 }}>
+            <View style={{ position: "absolute", left: 0, right: 0, top: `${b.arriba}%`, height: `${b.alto}%`, minHeight: b.valor === null ? 0 : 3,
+              borderRadius: 4, backgroundColor: color, opacity: i === barras.length - 1 ? 1 : 0.35 }} />
+          </View>
+        ))}
+      </View>
+      <View style={{ flexDirection: "row", gap: 5, marginTop: 5 }}>
+        {barras.map((b, i) => (
+          <Text key={b.etiqueta} style={{ flex: 1, textAlign: "center", fontSize: 11, color: i === barras.length - 1 ? tema.fg : tema.muted,
+            fontFamily: i === barras.length - 1 ? fuentes.uiBold : fuentes.ui }}>{b.etiqueta === "Hoy" ? "Hoy" : `’${b.etiqueta.slice(2)}`}</Text>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const colorBarras = (t: Lectura["tono"], tema: Tema) => (t === "neutro" ? tema.mint : colorTono(t, tema));
+
+/** Los 7 pilares de la ficha: tarjetas con su pregunta, la respuesta y su gráfico. Al tocar una se abre el detalle. */
+export function Pilares({ f, s, tema, periodo }: { f: DatosFicha; s: Estilos; tema: Tema; periodo: PeriodoGraficos }) {
+  const [abierto, setAbierto] = useState<string | null>(null);
+  const [ancho, setAncho] = useState(0);
+  const dos = ancho >= 620;
+  const r = resumenPilares(f);
+  return (
+    <View style={{ gap: 12 }} onLayout={(ev) => setAncho(ev.nativeEvent.layout.width)}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 4 }}>
+        {([["bien", "a favor"], ["mal", "en contra"], ["neutro", r.neutro === 1 ? "neutro" : "neutros"]] as const).filter(([k]) => r[k] > 0).map(([k, texto]) => (
+          <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+            <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: colorBarras(k, tema) }} />
+            <Text style={[s.uiB, { fontSize: 15 }]}>{r[k]} {texto}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        {PILARES.map(({ metrica: m, pregunta, relacionadas }) => {
+          const abierta = abierto === m.id;
+          const l = lecturaPilar(m, f);
+          const valor = m.valor(f);
+          return (
+            <View key={m.id} style={{ flexGrow: 1, flexBasis: dos && !abierta ? "46%" : "100%", backgroundColor: tema.card, borderRadius: 20,
+              borderWidth: 1, borderColor: abierta ? tema.fg : tema.line, paddingHorizontal: 18 }}>
+              <Pressable accessibilityRole="button" aria-expanded={abierta} accessibilityState={{ expanded: abierta }}
+                onPress={() => {
+                  if (!abierta) uso("pilar_abrir", { pilar: m.id, ticker: f.ticker, origen: "ficha" });
+                  setAbierto(abierta ? null : m.id);
+                }}
+                style={({ pressed }) => [{ paddingVertical: 16, gap: 12 }, pressed && { opacity: 0.7 }]}>
+                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[s.uiB, { fontSize: 17 }]}>{pregunta}</Text>
+                    <Text style={[s.ui, s.muted, { fontSize: 13.5 }]}>{m.nombre}</Text>
+                  </View>
+                  <Flecha color={tema.muted} abierta={abierta} />
+                </View>
+                <View>
+                  <Text style={[s.uiB, { fontSize: 15.5, color: colorTono(l.tono, tema) }]}>{l.texto}</Text>
+                  {valor !== null && <Text style={{ fontFamily: fuentes.headMedio, fontSize: 24, color: tema.fg }}>{mostrar(valor, m.formato)}</Text>}
+                </View>
+                {!abierta && <Barras m={m} f={f} tema={tema} color={colorBarras(l.tono, tema)} />}
+              </Pressable>
+              {abierta && <Cuerpo m={m} f={f} s={s} tema={tema} periodo={periodo} relacionadas={relacionadas} />}
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** Precio de hoy frente a lo que valen sus resultados: dos barras a la misma escala. */
+export function PrecioValor({ precio, valor, color, s, tema }: { precio: number; valor: number; color: string; s: Estilos; tema: Tema }) {
+  const max = Math.max(precio, valor);
+  return (
+    <View style={{ gap: 12, marginTop: 16 }}>
+      {([["Lo que cuesta hoy", precio, color], ["Lo que valen sus resultados", valor, tema.mint]] as const).map(([k, v, c]) => (
+        <View key={k} style={{ gap: 5 }}>
+          <View style={[s.fila, { alignItems: "baseline", gap: 10 }]}>
+            <Text style={[s.ui, { fontSize: 15, flex: 1 }]}>{k}</Text>
+            <Text style={{ fontFamily: fuentes.headMedio, fontSize: 20, color: tema.fg }}>{dinero(v)}</Text>
+          </View>
+          <View style={{ height: 16, borderRadius: 8, backgroundColor: tema.bg2, overflow: "hidden" }}>
+            <View style={{ height: 16, borderRadius: 8, backgroundColor: c, width: `${Math.max(3, (v / max) * 100)}%` }} />
+          </View>
+        </View>
       ))}
     </View>
   );
@@ -250,47 +328,6 @@ export function Apartado({ s, tema, titulo, pista, ticker, primero = false, chil
         <Flecha color={tema.muted} abierta={abierto} />
       </Pressable>
       {abierto && <View style={{ gap: 12, paddingBottom: 20 }}>{children}</View>}
-    </View>
-  );
-}
-
-/** En Inicio: la empresa destacada del día con sus 7 pilares; cada uno abre su detalle en la ficha. */
-export function PilaresDestacada({ s, tema, etiqueta, empresa: e, abrir }: {
-  s: Estilos; tema: Tema; etiqueta: string; empresa: Resumen; abrir: (ticker: string, pilar?: string) => void;
-}) {
-  const [f, setF] = useState<Ficha | null>(null);
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    let vigente = true;
-    setF(null); setError(false);
-    api.ficha(e.ticker).then((x) => { if (vigente) setF(x); }).catch(() => { if (vigente) setError(true); });
-    return () => { vigente = false; };
-  }, [e.ticker]);
-  if (error) return null;
-  return (
-    <View>
-      <Text style={[s.ui, s.muted, { fontSize: 13.5 }]}>{etiqueta}</Text>
-      <Pressable onPress={() => abrir(e.ticker)} accessibilityRole="button"
-        style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 12, paddingTop: 8, paddingBottom: 14 }, pressed && { opacity: 0.6 }]}>
-        <Logo ticker={e.ticker} sector={e.sector} size={42} s={s} />
-        <Text style={[s.hd, { fontSize: 24, flex: 1 }]} numberOfLines={1}>{nombreCorto(e.nombre)}</Text>
-        {e.estado && e.precio && e.valor && (
-          <Text style={{ fontFamily: fuentes.headMedio, fontSize: 19, color: e.estado === "barata" ? tema.good : e.estado === "cara" ? tema.down : tema.fg }}>
-            {ETIQUETA[e.estado]} {diferencia(e.precio, e.valor)}
-          </Text>
-        )}
-        <Flecha color={tema.muted} hacia="derecha" />
-      </Pressable>
-      {/* Mientras carga se reserva el alto de las 7 filas para que nada salte. */}
-      {!f ? <View style={{ height: 454, borderTopWidth: 1, borderColor: tema.line, justifyContent: "center" }}><ActivityIndicator color={tema.link} /></View>
-        : PILARES.map(({ metrica: m }) => (
-          <Pressable key={m.id} accessibilityRole="button"
-            onPress={() => { uso("pilar_abrir", { pilar: m.id, ticker: e.ticker, origen: "inicio" }); abrir(e.ticker, m.id); }}
-            style={({ pressed }) => [fila(tema, false), pressed && { opacity: 0.6 }]}>
-            <Linea1 m={m} f={f} s={s} tema={tema} />
-            <Flecha color={tema.muted} hacia="derecha" />
-          </Pressable>
-        ))}
     </View>
   );
 }

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { diferencia, ETIQUETA } from "@ancla/valoracion";
 import { dinero, fechaCorta, nombreCorto, porcentaje, porcentajeConSigno } from "@ancla/valoracion/formato";
-import { sectorDe } from "@ancla/valoracion/sectores";
+import { colorSector, sectorDe } from "@ancla/valoracion/sectores";
+import { BuscadorEmpresas } from "@/components/Gancho";
 import { Logo } from "@/components/Logo";
 import { Apartado } from "@/components/Apartado";
 import { Pilares, TusMetricas } from "@/components/Pilares";
@@ -26,11 +27,8 @@ export async function generateMetadata({ params }: { params: Promise<{ ticker: s
 }
 
 /** Ficha por niveles: veredicto y 7 pilares a la vista; el resto, en apartados que se abren. */
-export default async function Empresa({ params, searchParams }: {
-  params: Promise<{ ticker: string }>; searchParams: Promise<{ pilar?: string }>;
-}) {
+export default async function Empresa({ params }: { params: Promise<{ ticker: string }> }) {
   const { ticker } = await params;
-  const { pilar } = await searchParams;
   let f: Ficha;
   try {
     f = await api.ficha(ticker);
@@ -55,28 +53,37 @@ export default async function Empresa({ params, searchParams }: {
   return (
     <main className="wrap ficha">
       <RegistrarVista ticker={f.ticker} activo={pref.analitica} />
-      <header>
+      {/* El buscador va siempre arriba: de una empresa se salta a otra sin volver a Inicio. */}
+      <div className="ficha-buscar">
         <Link href="/" className="ficha-volver" aria-label="Volver al inicio">
           <svg viewBox="0 0 24 24" aria-hidden><path d="M15 5l-7 7 7 7" /></svg>
         </Link>
-        <div className="ficha-empresa">
-          <Logo ticker={f.ticker} sector={f.sector} size={44} />
-          <div><h1>{nombre}</h1><small className="muted">{f.ticker} · {sec.nombre}</small></div>
+        <BuscadorEmpresas origen="ficha" />
+      </div>
+      <header className="ficha-panel">
+        <div className="ficha-empresa" style={{ background: colorSector(f.sector) }}>
+          <Logo ticker={f.ticker} sector={f.sector} size={60} grande />
+          <div><h1>{nombre}</h1><small>{f.ticker} · {sec.nombre}</small></div>
         </div>
-        {/* Lo primero: el veredicto. */}
-        <p className={`ficha-veredicto ${f.estado ?? ""}`}>
-          {f.precio && f.valor && f.estado ? `${ETIQUETA[f.estado]} ${diferencia(f.precio, f.valor)}` : f.precio ? dinero(f.precio) : "Sin precio"}
-        </p>
-        <p className="ficha-frase">
-          {f.precio && f.valor
-            ? <>Cuesta <b>{dinero(f.precio)}</b> y sus resultados valen <b>{dinero(f.valor)}</b>.</>
-            : `${f.precio ? "Es su precio de hoy, sin valor estimado. " : ""}${f.sinModelo ?? "Todavía no podemos estimar su valor."}`}
-        </p>
+        <div className={`ficha-cuerpo ${f.estado ?? ""}`}>
+          <p className="ficha-veredicto">
+            {f.precio && f.valor && f.estado ? `${ETIQUETA[f.estado]} ${diferencia(f.precio, f.valor)}` : f.precio ? dinero(f.precio) : "Sin precio"}
+          </p>
+          {f.precio && f.valor ? (
+            <dl className="precio-valor">
+              {([["Lo que cuesta hoy", f.precio], ["Lo que valen sus resultados", f.valor]] as const).map(([k, x]) => (
+                <div key={k}><dt>{k}</dt><dd>{dinero(x)}</dd><i><em style={{ width: `${Math.max(3, (x / Math.max(f.precio!, f.valor!)) * 100)}%` }} /></i></div>
+              ))}
+            </dl>
+          ) : (
+            <p className="ficha-frase">{f.precio ? "Es su precio de hoy, sin valor estimado. " : ""}{f.sinModelo ?? "Todavía no podemos estimar su valor."}</p>
+          )}
+        </div>
       </header>
 
       <section aria-labelledby="pilares">
         <h2 className="ficha-titulo" id="pilares">Los 7 pilares</h2>
-        <Pilares f={datos} inicial={pilar} />
+        <Pilares key={f.ticker} f={datos} />
       </section>
 
       <div className="ficha-acciones">
